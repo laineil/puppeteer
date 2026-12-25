@@ -105,3 +105,15 @@ def test_switching_retranslates_old_log_and_is_remembered(tmp_path):
     assert Engine(FakeBackend(2), MacroStore(str(tmp_path))).lang == "en"
     e.set_opts({"lang": "xx"})
     assert e.lang == "en"
+
+
+def test_both_readmes_are_in_step():
+    text = {f: open(os.path.join(ROOT, f), encoding="utf-8").read() for f in ("README.md", "README.zh-Hant.md")}
+    english, chinese = text.values()
+    assert "README.zh-Hant.md" in english and "README.md" in chinese
+    assert CJK.findall(re.sub(r'(<a href="README.zh-Hant.md">).*?</a>', "", english)) == []
+    outline = [len(re.findall(r"^#{2} ", body, re.M)) for body in (english, chinese)]
+    assert abs(outline[0] - outline[1]) <= 3, outline
+    for body in (english, chinese):
+        links = re.findall(r'(?:src|href)="([^"]+)"', body)
+        assert len(links) > 15 and all(os.path.isfile(os.path.join(ROOT, f)) for f in links)

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 import uuid
 from dataclasses import dataclass, asdict
@@ -21,6 +22,7 @@ class Win:
     y: float
     w: float
     h: float
+    away: bool = False          # on another desktop; it still takes background clicks and can be captured
 
     def contains(self, px: float, py: float) -> bool:
         return self.x <= px < self.x + self.w and self.y <= py < self.y + self.h
@@ -107,11 +109,32 @@ def clean_step(raw: dict) -> dict:
     return s
 
 
+DAY = 86400.0
+
+
+def clean_run(d) -> dict:
+    """How a script is run: kept with the script, so that it comes back with the same settings."""
+    d = d if isinstance(d, dict) else {}
+
+    def num(key: str, low: float, high: float, other: float) -> float:
+        try:
+            v = float(d.get(key, other))
+        except (TypeError, ValueError):
+            v = other
+        return min(max(v, low), high) if v == v else other
+    return {"mode": d.get("mode") if d.get("mode") in ("count", "time", "endless") else "count",
+            "times": int(num("times", 1, 100000, 1)), "secs": num("secs", 0, 7 * DAY, 0), "gap": num("gap", 0, DAY, 0),
+            "speed": num("speed", .25, 4, 1), "stagger": num("stagger", 0, DAY, 0),
+            "windows": [{"app": str(w.get("app") or "")[:100], "title": str(w.get("title") or "")[:200], "id": int(w.get("id") or 0)}
+                        for w in d.get("windows") or [] if isinstance(w, dict)][:50]}
+
+
 class MacroStore:
     """One JSON file per script. File names are random IDs and the script name is stored inside, so any language works."""
 
     def __init__(self, folder: str):
         self.folder = folder
+        self._io = threading.RLock()
         os.makedirs(folder, exist_ok=True)
         self._listed = (None, [])
         self.lang = DEFAULT                 # language used for automatic names
@@ -122,14 +145,27 @@ class MacroStore:
         return os.path.join(self.folder, mid + ".json")
 
     def save(self, macro: dict) -> dict:
+        with self._io:
+            return self._save(macro)
+
+    def set_run(self, mid: str, run: dict) -> dict:
+        """Remember the run settings. This is not an edit, so the date and the order in the list stay."""
+        with self._io:
+            self._write(dict(self.get(mid), run=clean_run(run)))
+            return self.get(mid)["run"]
+
+    def _save(self, macro: dict) -> dict:
         mid = macro.get("id") or uuid.uuid4().hex[:12]
         name = self._free_name(str(macro.get("name") or "").strip()[:60] or T("name.untitled").to(self.lang), mid)
         try:                                # an existing script stays in its folder; only move() changes that
-            folder = self.get(mid).get("folder") or ""
+            old = self.get(mid)
+            folder, run = old.get("folder") or "", old.get("run")
         except KeyError:
-            folder = macro.get("folder") if macro.get("folder") in self.folders() else ""
+            folder, run = macro.get("folder") if macro.get("folder") in self.folders() else "", macro.get("run")
         out = {"id": mid, "version": 1, "name": name, "folder": folder, "updated": time.time(),
                "steps": [clean_step(s) for s in macro.get("steps", [])]}
+        if run:
+            out["run"] = clean_run(run)
         self._check_parts(out)
         self._write(out)
         return out
@@ -195,9 +231,10 @@ class MacroStore:
         self._refile(lambda m: m["id"] == mid, folder)
 
     def _refile(self, pick, folder: str) -> int:
-        found = [m for m in self._all() if pick(m)]
-        for m in found:
-            self._write(dict(m, folder=folder))         # the date stays, so the order in the list does not change
+        with self._io:
+            found = [m for m in self._all() if pick(m)]
+            for m in found:
+                self._write(dict(m, folder=folder))         # the date stays, so the order in the list does not change
         return len(found)
 
     # ---------- combined scripts: a step can refer to another script ----------
@@ -261,6 +298,8 @@ class MacroStore:
                     parts[s["id"]] = self.get(s["id"])
                     collect(parts[s["id"]])
         macro = self.get(mid)
+        if macro.get("run"):                # window names mean nothing on another computer
+            macro["run"]["windows"] = []
         collect(macro)
         return dict(macro, parts=list(parts.values())) if parts else macro
 
@@ -279,7 +318,7 @@ class MacroStore:
                         new_id[s["id"]] = put(parts[s["id"]], trail + (s["id"],))["id"]
                     s = dict(s, id=new_id[s["id"]])
                 steps.append(s)
-            return self.save({"name": macro.get("name"), "steps": steps})
+            return self.save({"name": macro.get("name"), "steps": steps, "run": macro.get("run")})
         return put(data, ())
 
     def _free_name(self, name: str, mid: str) -> str:

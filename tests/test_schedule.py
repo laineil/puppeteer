@@ -6,7 +6,7 @@ import pytest
 from puppeteer.engine import Engine
 from puppeteer.fake import FakeBackend
 from puppeteer.model import MacroStore, Win
-from puppeteer.schedule import GRACE, PATIENCE, Scheduler, locate, match, next_time
+from puppeteer.schedule import GRACE, PATIENCE, Scheduler, clean, locate, match, next_time
 
 TAP = {"type": "gesture", "delay": 0, "points": [[0, .5, .5], [.05, .5, .5]]}
 ALL = [0, 1, 2, 3, 4, 5, 6]
@@ -56,7 +56,7 @@ def test_next_time_for_each_kind():
     assert next_time(daily, at(2026, 12, 25, 20, 30)) == at(2026, 12, 26, 8, 0)
     assert next_time(dict(daily, days=[4]), at(2026, 12, 25, 21, 0)) == at(2027, 1, 1, 8, 0)     # next Friday, over new year
     assert next_time(dict(daily, days=[0]), now) == at(2026, 12, 28, 8, 0)
-    every = {"kind": "every", "minutes": 90, "start": now}
+    every = {"kind": "every", "every": 5400, "start": now}
     assert next_time(every, now) == now + 5400
     assert next_time(every, now + 5400) == now + 10800 and next_time(every, now + 20000) == now + 21600
     assert next_time({"kind": "once", "at": now}, now) is None
@@ -183,3 +183,42 @@ def test_bad_schedules_are_refused(env, bad):
     with pytest.raises(KeyError):
         e.sched.save({"macro": "0" * 12, "windows": ref(b, 101), "kind": "every", "minutes": 5})
     assert e.sched.items == {}
+
+
+def test_long_delay_between_windows_is_kept(env):
+    e, b, c, m = env
+    s = e.sched.save({"macro": m["id"], "windows": ref(b, 101, 102, 103), "kind": "every", "minutes": 5, "stagger": 20 * 60})
+    assert s["stagger"] == 1200                         # used to be cut to 600
+    t = time.time()
+    e.play(m["id"], [103, 101, 102], stagger=1200)
+    assert [round((e.jobs[w]["starts"] - t) / 60) for w in (103, 101, 102)] == [0, 20, 40]
+    time.sleep(.6)
+    assert ran(b) == {103: 1} and e.jobs[101]["step"] == 0
+    t = time.time()
+    e.stop_all()                                        # a window that is still waiting stops at once
+    settle(e)
+    assert time.time() - t < 1 and e.jobs[102]["state"] == "stopped" and ran(b) == {103: 1}
+
+
+def test_interval_in_seconds_and_a_chosen_first_run(env):
+    e, b, clock, m = env
+    base = {"macro": m["id"], "windows": ref(b, 101), "kind": "every", "every": 615}
+    now = clock.t
+    s = e.sched.save(dict(base, first="now"))
+    assert s["next"] == now and next_time(s, now) == now + 615                  # right away, then every 10:15
+    s = e.sched.save(dict(base, first="at", start=now + 100))
+    assert s["next"] == now + 100 and next_time(s, now + 100) == now + 715
+    kept = e.sched.save(dict(s, every=60, first="keep"))
+    assert kept["start"] == now + 100 and kept["next"] == now + 100
+    clock.t = now + 200
+    assert e.sched.save(dict(kept, first="keep"))["next"] == now + 220          # the rhythm stays, also after switching off and on
+    e.sched.switch(kept["id"], False)
+    assert e.sched.switch(kept["id"], True)["next"] == now + 220
+    with pytest.raises(ValueError):
+        e.sched.save(dict(base, first="at", start=now))
+    assert e.sched.save(dict(base, every=1))["every"] == 10
+
+
+def test_minutes_from_older_files_are_understood():
+    s = clean({"kind": "every", "minutes": 90, "windows": [{"app": "a", "title": "b", "id": 1}], "start": 5.0}, 9.0)
+    assert s["every"] == 5400 and s["start"] == 5.0 and "minutes" not in s

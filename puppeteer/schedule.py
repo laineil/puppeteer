@@ -1,6 +1,6 @@
-"""Run scripts at set times: once, on chosen weekdays, or every so many minutes.
+"""Run scripts at set times: once, on chosen weekdays, or at a fixed interval.
 
-Windows are remembered by app and title, so a schedule still finds them after the game was reopened.
+Windows are remembered by app and title, so a schedule still finds them after the app was reopened.
 All times are local. Nothing runs while this program is closed or the Mac is asleep; such runs are
 marked as missed instead of being made up for later.
 """
@@ -21,6 +21,8 @@ KINDS = ("once", "daily", "every")
 GRACE = 120                 # still run when at most this many seconds late
 PATIENCE = 1800             # how long to wait for a busy window before giving up
 LIMIT = 100
+MIN_EVERY, MAX_EVERY = 10, 7 * 86400        # shortest and longest interval, in seconds
+MAX_STAGGER = 86400.0        # longest delay between two windows, in seconds
 
 
 def clean(d: dict, now: float) -> dict:
@@ -35,7 +37,8 @@ def clean(d: dict, now: float) -> dict:
     out = {"id": d["id"] if re.fullmatch(r"[0-9a-f]{12}", str(d.get("id") or "")) else uuid.uuid4().hex[:12],
            "macro": str(d.get("macro") or ""), "windows": wins, "kind": kind, "on": bool(d.get("on", True)),
            "repeat": min(max(int(d.get("repeat") or 1), 1), 100000), "speed": min(max(float(d.get("speed") or 1), .25), 4.0),
-           "stagger": min(max(float(d.get("stagger") or 0), 0.0), 600.0)}
+           "stagger": min(max(float(d.get("stagger") or 0), 0.0), MAX_STAGGER),
+           "gap": min(max(float(d.get("gap") or 0), 0.0), MAX_STAGGER)}
     if kind == "once":
         out["at"] = float(d["at"])
     elif kind == "daily":
@@ -45,7 +48,8 @@ def clean(d: dict, now: float) -> dict:
             raise ValueError(T("err.sched_time"))
         out.update(times=times[:24], days=days)
     else:
-        out["minutes"] = min(max(int(d.get("minutes") or 0), 1), 7 * 24 * 60)
+        every = float(d.get("every") or 0) or float(d.get("minutes") or 0) * 60     # files up to 0.9.3 and 1.0.0 hold minutes
+        out["every"] = min(max(round(every), MIN_EVERY), MAX_EVERY)
         out["start"] = float(d.get("start") or now)
     return out
 
@@ -55,8 +59,7 @@ def next_time(s: dict, after: float) -> Optional[float]:
     if s["kind"] == "once":
         return s["at"] if s["at"] > after else None
     if s["kind"] == "every":
-        step = s["minutes"] * 60
-        return s["start"] + step * (max(0, int((after - s["start"]) // step)) + 1)
+        return s["start"] if after < s["start"] else s["start"] + s["every"] * (int((after - s["start"]) // s["every"]) + 1)
     t = time.localtime(after)
     best = None
     for ahead in range(8):                              # mktime handles month ends and clock changes
@@ -97,6 +100,7 @@ class Scheduler:
         self.items: Dict[str, dict] = {}
         self.waiting: Dict[str, float] = {}             # due, but a window is still busy
         self.running: Dict[str, List[dict]] = {}
+        self.told = set()                               # skipped runs already reported
         self._load()
 
     def start(self) -> None:
@@ -149,9 +153,13 @@ class Scheduler:
             if s["id"] not in self.items and len(self.items) >= LIMIT:
                 raise ValueError(T("err.sched_many", n=LIMIT))
             if s["kind"] == "every":
-                s["start"] = now                        # count from the moment it is saved
+                first = d.get("first")
+                if first == "now" or not d.get("start"):
+                    s["start"] = now
+                elif first == "at" and s["on"] and s["start"] <= now:
+                    raise ValueError(T("err.sched_past"))
             s["last"] = self.items.get(s["id"], {}).get("last")
-            s["next"] = next_time(s, now) if s["on"] else None
+            s["next"] = None if not s["on"] else now if s["kind"] == "every" and d.get("first") == "now" else next_time(s, now)
             self.waiting.pop(s["id"], None)
             self.items[s["id"]] = s
             self._store()
@@ -205,6 +213,7 @@ class Scheduler:
                     states = {j["state"] for j in jobs}
                     self.items[sid]["last"]["state"] = "done" if states == {"done"} else "failed" if "failed" in states else "stopped"
                     del self.running[sid]
+                    self.told.discard(sid)
                     changed = True
             for sid, s in self.items.items():
                 due = s["next"]
@@ -218,7 +227,9 @@ class Scheduler:
                     self._note(sid, "missed")
                     self.e.say(T("log.sched_missed", name=self._name(s)), "warn")
                 elif sid in self.waiting or sid in self.running:
-                    self.e.say(T("log.sched_overlap", name=self._name(s)), "warn")
+                    if sid not in self.told:            # once per run is enough
+                        self.told.add(sid)
+                        self.e.say(T("log.sched_overlap", name=self._name(s)), "warn")
                 else:
                     self.waiting[sid] = now
             for sid, since in list(self.waiting.items()):
@@ -251,7 +262,7 @@ class Scheduler:
             e.say(T("log.sched_nowindow", name=name, list=lost), "warn")
         else:
             try:
-                e.play(s["macro"], ids, s["repeat"], s["speed"], s["stagger"])
+                e.play(s["macro"], ids, s["repeat"], s["speed"], s["stagger"], s["gap"])
                 self.running[sid] = [e.jobs[i] for i in ids]
                 self._note(sid, "running", n=len(ids))
                 e.say(T("log.sched_run", name=name, n=len(ids)))

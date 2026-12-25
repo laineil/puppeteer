@@ -1,21 +1,48 @@
-# 傀儡師
+<p align="center"><img src="puppeteer/assets/crest-main.webp" width="110" alt=""></p>
 
-一雙手，操控全場。在 Mac 上同步操作多個相同的 app 視窗，錄製、重播腳本，用資料夾整理，也能排好時間自動執行。適用於 BlueStacks Air 的多開視窗，也能用在其他 Mac app。
+<h1 align="center">Puppeteer</h1>
 
-[English](README.en.md)
+<p align="center"><b>One pair of hands. Every window moves.</b></p>
 
-## 安裝與啟動
+<p align="center"><a href="README.zh-Hant.md">繁體中文</a></p>
 
-需要 Python 3.9 以上。在終端機執行：
+<p align="center"><img src="docs/images/en/home.webp" alt="The Puppeteer home page"></p>
+
+Control several Mac app windows at the same time, record and replay scripts, keep them in folders, schedule them to run by themselves. It works on ordinary Mac windows, so it is not tied to one program: games, emulators such as BlueStacks Air, browsers and everyday apps can all be used.
+
+> Real-device testing so far has been with BlueStacks Air. Not every app accepts background clicks. For a new app, run **Auto test** first, and use **Foreground** if no background method works.
+
+## Screenshots
+
+The windows and scripts shown are sample data. Click a picture to enlarge it.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/en/sync.webp"><img src="docs/images/en/sync.webp" alt="Sync"></a><br><b>Sync</b><br>Click, drag or scroll in the main window, and every following window does the same.</td>
+<td width="50%" valign="top"><a href="docs/images/en/scripts.webp"><img src="docs/images/en/scripts.webp" alt="Scripts"></a><br><b>Scripts</b><br>Sort scripts into folders and run them in any windows. Each script remembers how you last ran it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/en/record.webp"><img src="docs/images/en/record.webp" alt="Record"></a><br><b>Record</b><br>Pick a window, play through it once, and it becomes a script.</td>
+<td width="50%" valign="top"><a href="docs/images/en/combine.webp"><img src="docs/images/en/combine.webp" alt="Combine"></a><br><b>Combine</b><br>Join several scripts into one and run it in one go.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/images/en/schedule.webp"><img src="docs/images/en/schedule.webp" alt="Schedule"></a><br><b>Schedule</b><br>Set times or an interval, and scripts run by themselves.</td>
+<td width="50%" valign="top"><a href="docs/images/en/settings.webp"><img src="docs/images/en/settings.webp" alt="Settings"></a><br><b>Settings</b><br>Themes, fonts, text size, language and how clicks are delivered.</td>
+</tr>
+</table>
+
+## Install and start
+
+You need a Mac and Python 3.9 or later. In Terminal:
 
 ```bash
 cd PUPPETEER
 bash start.sh
 ```
 
-第一次會自動建立獨立環境並安裝套件，之後會直接啟動，並在瀏覽器開啟控制面板 `http://127.0.0.1:8777/`。
+The first run sets up its own environment and installs what it needs. After that it starts right away and opens the control panel at `http://127.0.0.1:8777/`.
 
-想用 mamba 管理環境：
+To manage the environment with mamba instead:
 
 ```bash
 mamba create -n puppeteer python=3.12 -y && mamba activate puppeteer
@@ -23,159 +50,181 @@ pip install -r requirements.txt
 python -m puppeteer
 ```
 
-只想先看面板，不控制任何真的視窗：`bash start.sh --demo`
+To try the panel without touching any real window: `bash start.sh --demo`
 
-## 更新
+## Updating
 
-用新版覆蓋 `PUPPETEER` 資料夾，再執行 `bash start.sh`。腳本、排程和設定存在別的位置，不受影響。
+Replace the `PUPPETEER` folder with the new one and run `bash start.sh`. Scripts, schedules and settings are stored elsewhere and are not affected.
 
-從 0.9.2 或更早的版本升級時，舊的程式資料夾叫 `multipilot`。新版第一次啟動會把腳本、排程和設定複製過來，舊的資料保留不動。確認都在之後，就可以刪掉 `multipilot` 資料夾。
+Up to 0.9.2 the program folder was called `multipilot`. The first start of the new version copies your scripts, schedules and settings over and leaves the old ones as they were. Once you see that everything is there, you can delete the `multipilot` folder.
 
-## 開啟權限
+## Permissions
 
-第一次啟動時，面板上方會列出缺少的權限。到「系統設定 → 隱私權與安全性」，允許你用的**終端機**（Terminal、iTerm 等）：
+The panel lists any missing permission at the top. In System Settings → Privacy & Security, allow the **terminal app** you use (Terminal, iTerm or another):
 
-| 權限 | 用途 |
+| Permission | Used for |
 |---|---|
-| 輔助使用 | 送出點擊、排列視窗 |
-| 輸入監控 | 讀取你在主視窗的操作 |
-| 螢幕錄製 | 自動測試與等待畫面 |
+| Accessibility | Sending clicks and arranging windows |
+| Input Monitoring | Reading what you do in the main window |
+| Screen Recording | Auto test and waiting for images |
 
-允許後，要**完全結束終端機**（Command + Q）再重新執行才會生效。
+Then **quit the terminal completely** (Command + Q) and start again.
 
-## 面板的八個頁面
+## Pages
 
-左邊的功能列可以切換頁面，每個功能只放在自己的頁面。「全部停止」固定在功能列下方，在哪一頁都能按。
+Use the bar on the left to switch pages. Each feature lives on its own page, and **Stop all** stays in the bar.
 
-| 頁面 | 內容 |
+| Page | What it has |
 |---|---|
-| 首頁 | 介紹這個工具，並可直接跳到各功能 |
-| 同步 | 每個視窗是一張卡片。金色王冠是主視窗，彩色寶石是跟隨視窗，暗色是未跟隨。點卡片可以切換跟隨 |
-| 錄製 | 選一個視窗錄製新腳本，按「顯示步驟」可以看到每一步 |
-| 腳本 | 用資料夾整理腳本、選視窗執行、看執行進度，需要時展開步驟來調整 |
-| 合成 | 把多個腳本接成一個 |
-| 排程 | 設定時間或週期，到時自動在指定的視窗執行腳本 |
-| 紀錄 | 完整紀錄，可以只看問題 |
-| 設定 | 主題、字型、文字大小、語言、送出方式、快速鍵、權限 |
+| Home | What the tool does, with shortcuts to each feature |
+| Sync | One card per window. The golden crown is the main window, colored gems follow, dark ones do not. Click a card to toggle following |
+| Record | Choose a window and record a new script. Click **Show steps** to see each one |
+| Scripts | Keep scripts in folders, pick windows to run in, watch progress, and open the steps when you want to adjust them |
+| Combine | Join several scripts into one |
+| Schedule | Set a time or an interval, and a script runs by itself in the windows you pick |
+| Log | The full log, with a filter for problems |
+| Settings | Theme, font, text size, language, delivery method, shortcuts, permissions |
 
-面板不會持續擷取遊戲畫面，只有框選「等待畫面」和「自動測試」時才拍一張截圖。
+The panel does not keep capturing your windows. It only takes pictures when you pick an image to wait for or run the auto test.
 
-## 外觀
+## Appearance
 
-在「設定」可以調整：
+In Settings you can choose:
 
-- **主題：** 跟隨系統、淺色、深色、星夜戰殿。
-- **字型：** 標準（蘋方）、圓體、楷體、明體。
-- **文字大小：** 小、標準、大、特大。
+- **Theme:** System, Light, Dark or Night hall.
+- **Font:** Standard, Rounded, Kai or Serif.
+- **Text size:** Small, Normal, Large or Extra large.
 
-## 第一次使用：先跑自動測試
+<table>
+<tr>
+<td width="33%" align="center"><a href="docs/images/en/sync.webp"><img src="docs/images/en/sync.webp" alt="Night hall"></a><br>Night hall</td>
+<td width="33%" align="center"><a href="docs/images/en/theme-light.webp"><img src="docs/images/en/theme-light.webp" alt="Light"></a><br>Light</td>
+<td width="33%" align="center"><a href="docs/images/en/theme-dark.webp"><img src="docs/images/en/theme-dark.webp" alt="Dark"></a><br>Dark</td>
+</tr>
+</table>
 
-1. 用 BlueStacks Air 的多開管理員開好視窗。
-2. 在「同步」把一個視窗「設為主視窗」，其他按「跟隨」。也可以直接按「全部跟隨」。
-3. 按「一鍵並排」：遊戲視窗排在左邊，面板排在右邊，互不遮擋。
-4. 到「設定」按「自動測試」，在截圖上點一個會打開新畫面的按鈕，例如背包或信箱。
+## First use: run the auto test
 
-工具會依序試三種背景方式和一種前景方式，畫面一有反應就停下、自動選好並記住。每一步的結果都會寫在「紀錄」。
+1. Open the app windows you want to control. For BlueStacks Air, use its multi-instance manager.
+2. On the Sync page, choose the app at the top right, click **Make main** on one window and **Follow** on the others, or just click **All follow**.
+3. Click **Side by side** to put the app windows on the left and the panel on the right, so nothing overlaps.
+4. In Settings, click **Auto test**, then click a button in the picture that opens a new screen, such as a menu.
 
-| | 背景 | 前景 |
+The tool tries three background methods and one foreground method in turn. It stops as soon as the screen reacts, picks that method and remembers it. Every result is written to the Log.
+
+| | Background | Foreground |
 |---|---|---|
-| 動作 | 所有視窗同時動 | 放開滑鼠後，一個一個輪流做 |
-| 滑鼠 | 不受影響 | 執行時會被佔用 |
-| 相容性 | 看 app 是否接受 | 較好 |
+| What happens | All windows move at once | After you release the mouse, windows are done one by one |
+| Your mouse | Stays free | Is used while it runs |
+| Compatibility | Depends on the app | Better |
 
-## 同步控制
+## Sync
 
-按「開始同步」或 `Control + Option + S`，之後在主視窗點擊、拖曳、捲動，跟隨的視窗會做一樣的事。
+Click **Start sync** or press `Control + Option + S`. Clicks, drags and scrolling in the main window now happen in every following window.
 
-## 錄製與執行腳本
+## Record and run scripts
 
-1. 切換到「錄製」頁，選要錄製的視窗，輸入腳本名稱（可不填），按紅色按鈕或 `Control + Option + R`，到那個視窗操作一遍，再按一次停止。沒取名的話，停止後可以直接輸入。
-2. 按「前往執行」，勾選一個或多個要執行的視窗，設定次數和速度，按「在 n 個視窗執行」。不同視窗可以同時跑不同的腳本。
-3. 需要微調時，按「顯示步驟」，可以改等待秒數、順序，或刪掉多餘的步驟。平常會收起來，工具會記住你的選擇。
+1. Open the Record page, choose a window, type a name if you like, and press the red button or `Control + Option + R`. Do the actions in that window, then press it again to stop. You can also name the script afterwards.
+2. Click **Go to run**, tick one or more windows and run it. Different windows can run different scripts at the same time.
+3. Each script remembers how you last ran it, including the windows you ticked:
 
-**建議加上「等待畫面」：** 每個視窗的載入速度不同，只照時間重播容易點錯。按「顯示步驟」，點選要插入的位置，再按「插入等待畫面」，在截圖上圈住要等的按鈕。執行時，每個視窗會各自等到按鈕出現才繼續。
+   | Setting | What it does |
+   |---|---|
+   | Repeat | A set number of times, a set time (the run in progress is finished first), or endless |
+   | Delay between runs | How many minutes and seconds a window waits after one run before it starts the next |
+   | Speed | 0.5× to 2× |
+   | Stagger windows | Shown when two or more windows are ticked. Makes them start one after another instead of together |
 
-## 用資料夾整理腳本
+4. To fine-tune a script, click **Show steps** to change waits and order, or delete steps. Steps stay folded until you open them, and your choice is remembered.
 
-- 在「腳本」頁按「新資料夾」建立資料夾，再把左邊的腳本拖進去。也可以用腳本名稱旁邊的資料夾選單移動。
-- 點資料夾名稱可以收起或展開。滑鼠移到資料夾上會出現「改名」和「刪除」。
-- 刪除資料夾不會刪除腳本，裡面的腳本會移到「未分類」。
-- 有資料夾之後，錄製頁可以選新腳本要存到哪裡，合成和排程的腳本選單也會依資料夾分組。
-- 移動、改名都不影響排程和合成腳本。
+**Add a wait for an image.** Windows load at different speeds, so replaying by time alone can tap the wrong thing. Click **Show steps**, choose where to insert, click **Add wait for image**, and drag a box around the button to wait for. Each window then waits for that button before going on.
 
-## 合成腳本
+**Stop everything:** `Control + Option + X`
 
-把多個錄好的腳本接成一個：
+## Folders for scripts
 
-1. 切換到「合成」頁，依照要執行的順序點選腳本。同一個可以點多次。
-2. 取名稱、設定每段之前要等幾秒，按「建立合成腳本」。
-3. 建立後可以調整每一段的次數、等待秒數和順序，也能在中間插入等待秒數或「等待畫面」。
+- Click **New folder** on the Scripts page, then drag scripts onto it, or use the folder menu next to the script's name.
+- Click a folder to fold or unfold it. Point at it to see **Rename** and **Delete**.
+- Deleting a folder keeps its scripts. They move to **Unsorted**.
+- Once there are folders, the Record page asks where to save new scripts, and the menus on the Combine and Schedule pages are grouped.
+- Moving and renaming do not affect schedules or combined scripts.
 
-- 合成腳本是引用原本的腳本。修改其中一段，所有用到它的合成腳本都會跟著變。
-- 正在被使用的腳本不能刪除，要先從合成腳本裡移除。
-- 匯出合成腳本時，會把用到的腳本一起帶走。
-- 「等待畫面」設成「從頭開始」時，只會重做那一段，不會整個重來。
-- 錄製每一段時，建議都從同一個畫面開始、也回到同一個畫面結束，接起來才不會出錯。
+## Combined scripts
 
-**隨時停止：** `Control + Option + X`
+1. On the Combine page, click scripts in the order they should run. The same one can be added more than once.
+2. Name it, set how many seconds to wait before each part, and click **Create combined script**.
+3. Afterwards you can change the repeats, wait and order of each part, and insert waits or a wait for an image in between.
 
-## 排程
+- Parts are linked to the original scripts, so editing one updates every combined script that uses it.
+- A script that is in use cannot be deleted until it is removed from the combined script.
+- Exporting a combined script takes the scripts it uses along.
+- When a wait for an image is set to start over, only that part is repeated.
+- Record every part so that it starts and ends on the same screen. Then they join without mistakes.
 
-在「排程」頁選腳本、勾選一個或多個視窗、選執行時間，再按「新增排程」。
+## Schedule
 
-| 執行時間 | 用途 |
+On the Schedule page, choose a script, tick one or more windows, choose when, then click **Add schedule**. The run settings start out as you last used them for that script.
+
+| When | Use it for |
 |---|---|
-| 只跑一次 | 指定某一天的某個時間，跑完會自動關閉 |
-| 每天定時 | 一天可以設多個時間，也能只選星期幾 |
-| 每隔一段時間 | 每幾分鐘或每幾小時跑一次，從按下儲存的時間開始算 |
+| Once | One date and time. It turns itself off afterwards |
+| Set times | One or more times a day, on the days of the week you choose |
+| At intervals | Every so many hours, minutes and seconds, at least 10 seconds. The first run can be right away or at a time you choose |
 
-- **程式要開著，Mac 不能睡眠。** 開啟「有排程時不讓 Mac 睡眠」後，Mac 和螢幕都不會自動休眠。闔上筆電或手動睡眠仍然會停。
-- 遲到超過 2 分鐘的排程會標成「錯過」，不會事後補跑。
-- 時間到了但視窗還在跑別的腳本，最多等 30 分鐘。還沒空出來就略過這一次。
-- 視窗用 app 和標題來認，遊戲關掉再重開也找得到，所以每個視窗的名稱最好不同。有視窗沒開時，會在其他開著的視窗執行，並寫進「紀錄」。
-- 正在被排程使用的腳本不能刪除，要先刪掉排程。
+- **Keep the program open and the Mac awake.** Turn on **Keep the Mac awake while something is scheduled** to stop the Mac and its display from sleeping on their own. Closing the lid or choosing Sleep still stops it.
+- **Two kinds of interval.** *At intervals* counts from the start of one run to the start of the next. *Delay between runs* is the wait after each run when one schedule repeats the script several times.
+- If a run is still going when the next one is due, the next one is skipped.
+- A run that is more than 2 minutes late is marked as missed and is not made up for later.
+- If a window is still running another script, the schedule waits up to 30 minutes, then skips that run.
+- Windows are recognized by app and title, so they are found again after the app was reopened. Give each window a different name. If some are not open, the script runs in the others and the log says so.
+- A script used by a schedule cannot be deleted until the schedule is.
 
-## 語言
+## When a window goes away
 
-在「設定」切換，會立即生效並記住。要新增語言，複製 `puppeteer/locales/en.json`，用語言代碼命名，翻譯裡面的文字，重新啟動後就會出現在選單。
+Scripts and schedules keep going when a window is covered, moved away or closed in the middle of the work:
 
-## 安全設計
+| The window is | What happens |
+|---|---|
+| Covered, or on another desktop | Work goes on as usual |
+| Minimized to the Dock, or hidden | The window is opened again and work goes on from the same step |
+| Closed | The current run ends. If more runs are left, the script waits up to 30 minutes. After you reopen a window with the same name, it gets at least 1 minute to load, then the next run starts |
 
-- 前景模式每次點擊前，都會確認那個位置真的是目標視窗。被別的視窗擋住就不點，並寫進紀錄。
-- 鍵盤同步與錄製預設關閉。開啟後，在主視窗打的字會存進腳本檔，輸入密碼前請先關掉。
-- 面板只接受這台電腦的連線，不會把任何資料傳到網路上。
-- 腳本存在 `~/Library/Application Support/Puppeteer`，每個腳本一個 JSON 檔，更新程式不會遺失。
+Sync does not open minimized windows by itself. Closing the panel's browser tab does not stop anything, but the program in the terminal has to stay open.
 
-## 同步慢半拍時
+## Language
 
-- 「同步」頁會顯示工具本身的延遲，「紀錄」也會寫每次點擊花了幾毫秒。通常在 10 毫秒以內。
-- 數字很小但畫面還是慢，代表是遊戲自己在載入或等網路。等跟隨視窗的畫面都跟上再點下一步，或改用腳本加「等待畫面」。
-- 縮到 Dock 的視窗不會動，要先打開。
+Choose a language in Settings. To add one, copy `puppeteer/locales/en.json`, name it with the language code, and translate the values. It appears in the menu after a restart.
 
-## 視窗被蓋住時
+## Safety
 
-macOS 有時會讓看不到的 app 降速。兩種處理方式：
+- In foreground mode, the tool checks before every click that the spot really belongs to the target window. If it is covered, nothing is clicked and the log says so.
+- Typing is not synced or recorded unless you turn it on in Settings. When on, what you type is saved in the script file, so turn it off before entering a password.
+- The panel only accepts connections from this computer. Nothing is sent to the internet.
+- Scripts are stored in `~/Library/Application Support/Puppeteer`, one JSON file each, and survive updates.
 
-1. **一鍵並排：** 所有視窗都看得到，不會被降速。螢幕放不下時，遊戲視窗會等比例縮小。
-2. **被蓋住時也不降速：** 在「設定」勾選後，關掉遊戲視窗再重新打開才會生效。這會關閉 macOS 對該 app 的省電降速，會多用一點電。取消勾選就會還原。
+## When something does not work
 
-## 沒有反應時
+**The other windows lag behind.** The Sync page shows the delay of the tool itself, and the Log shows how many milliseconds each click took, usually under 10. If that number is small, the app itself is loading or waiting for the network. Wait for the following windows to catch up, or use a script with a wait for an image.
 
-- 看「紀錄」最上面幾行，會說明點擊送到幾個視窗，或為什麼沒有送出（例如點到的不是主視窗）。
-- 重新跑一次「自動測試」，換一個會打開新畫面的按鈕。
-- 背景方式會用到 macOS 的非公開介面，系統大版本更新後可能失效。失效時可以改用「前景」。
+**Windows slow down when covered.** macOS can slow down apps you cannot see. There are two ways around it:
 
-## 已知限制
+1. **Side by side:** every window stays visible, so nothing is slowed down. If the screen is too small, the windows shrink to fit.
+2. **Keep full speed when covered**, in Settings: turns off macOS power saving for that app. Quit and reopen the app for it to take effect. It uses a little more power, and unticking it restores the default.
 
-- 視窗要在目前的桌面上，不能縮到 Dock。
-- 不支援雙指縮放等多點觸控。
-- 在「同步」和「腳本」頁，關掉再重開的視窗會被當成新視窗，需要重新勾選。排程不受影響。
-- 許多遊戲禁止多開或自動化，使用前請先看該 app 的條款。
+**Nothing happens.** The top lines of the Log say how many windows a click was sent to, or why it was not sent. Run **Auto test** again with another button that opens a new screen.
 
-## 授權
+## Known limits
 
-內附的字型 Noto Serif TC、jf open 粉圓（Huninn）、霞鶩文楷 TC 採用 SIL Open Font License 1.1，條文在 `puppeteer/assets/FONT-LICENSES.txt`。
+- After the program starts, look once at the desktop that holds your app windows, so that they are known. If an app slows down while it is on another desktop, turn on **Keep full speed when covered** in Settings.
+- Pinch and other multi-touch gestures are not supported.
+- On the Sync page, a window that was closed and reopened counts as a new window. Tick it again.
+- Background delivery relies on private macOS interfaces and may stop working after a major system update. Foreground mode is the fallback.
+- Some apps and many games forbid multiple accounts or automation. Check the terms of the app first.
 
-## 開發
+## Development
 
-`python -m pytest tests` 會用模擬桌面測試同步、錄製和重播，不需要 macOS，但要先安裝 `pytest`。
+`python -m pytest tests` tests syncing, recording and replaying on a simulated desktop. It does not need macOS, but install `pytest` first.
+
+## Licenses
+
+The bundled fonts Noto Serif TC, Huninn and LXGW WenKai TC use the SIL Open Font License 1.1. See `puppeteer/assets/FONT-LICENSES.txt`.

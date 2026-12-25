@@ -597,10 +597,25 @@ def test_only_bundled_files_are_served(env):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = "http://127.0.0.1:%d/assets/" % srv.server_address[1]
     assert {"scene-light.jpg", "scene-dark.jpg", "scene-dusk.jpg", "title.woff2", "round.woff2", "kai.woff2", "serif.woff2",
-            "icon.png"} | {"%s-%s.webp" % (k, c) for k in ("card", "crest")
+            "puppet.png"} | {"%s-%s.webp" % (k, c) for k in ("card", "crest")
                            for c in ("main", "jade", "azure", "violet", "rose", "amber", "ice", "idle")} <= ASSETS
     assert urllib.request.urlopen(base + "scene-dusk.jpg").headers["Content-Type"] == "image/jpeg"
     for bad in ("../server.py", "FONT-LICENSES.txt", "%2e%2e/engine.py"):
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(base + bad)
+    srv.shutdown()
+
+
+def test_panel_address_and_tab_icon(env):
+    import threading
+    import urllib.request
+    from puppeteer.server import make_server
+    srv = make_server(env[0], 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % srv.server_address[1]
+    page = urllib.request.urlopen(base + "/")                       # the plain address still opens the panel
+    assert page.geturl() == base + "/panel" and b"/assets/puppet.png" in page.read()
+    for path in ("/favicon.ico", "/apple-touch-icon.png", "/assets/puppet.png"):
+        icon = urllib.request.urlopen(base + path)
+        assert icon.headers["Content-Type"] == "image/png" and icon.read(4) == b"\x89PNG"
     srv.shutdown()

@@ -85,7 +85,9 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
             e.store.delete(d["id"])
         elif path == "play":
             e.play(d["id"], [int(x) for x in d["targets"]], d.get("repeat", 1),
-                   d.get("speed", 1), d.get("stagger", 0))
+                   d.get("speed", 1), d.get("stagger", 0), d.get("gap", 0), d.get("duration", 0))
+        elif path == "macro/run":
+            return e.store.set_run(d["id"], d["run"])
         elif path == "schedule/save":
             return e.sched.save(d["schedule"])
         elif path == "schedule/switch":
@@ -137,7 +139,15 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
             u = urlparse(self.path)
             if not self._host_ok():
                 return self._json(403, {"error": T("err.refused")})
-            if u.path == "/":
+            if u.path == "/":                           # Safari keeps an old tab icon per address for good, so the panel moved to a new one
+                self.send_response(302)
+                self.send_header("Location", "/panel")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            if u.path in ("/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
+                with open(os.path.join(HERE, "assets", "puppet.png"), "rb") as f:
+                    return self._send(200, f.read(), "image/png")
+            if u.path == "/panel":
                 if not engine.opts["lang"]:             # follow the browser until a language is chosen
                     engine.set_opts({"lang": match(self.headers.get("Accept-Language") or "")}, save=False)
                 start = json.dumps({"lang": engine.lang, "langs": LANGS, "text": texts(engine.lang)},

@@ -11,10 +11,12 @@ from typing import Dict, List, Optional
 
 from . import vision
 from .i18n import CATALOG, LANGS, T, localize, reason, system_language
-from .model import Inset, MacroStore, Win
-from .schedule import Scheduler
+from .model import DAY, Inset, MacroStore, Win
+from .schedule import MAX_STAGGER, Scheduler
 from .native import RECIPES
 
+REOPEN = 60             # seconds a reopened app gets for loading before the next round
+REOPEN_WAIT = 1800      # how long a script waits for a closed window to be opened again
 GAP = 0.012             # pause between arriving at a spot and pressing
 MIN_HOLD = 0.05         # shortest press; some games miss anything quicker
 HOTKEY_FLAGS = 0x40000 | 0x80000          # control + option
@@ -28,6 +30,17 @@ THEMES = ("auto", "light", "dark", "dusk")              # auto follows the syste
 
 class Blocked(Exception):
     """The target window is covered by another window, or has been closed."""
+
+
+class Gone(Blocked):
+    """The window is not there any more: minimized, hidden or closed."""
+
+
+class Closed(Blocked):
+    """The window of a running script was closed. `begun` tells whether the round had already done something."""
+    def __init__(self, begun: bool):
+        super().__init__(T("err.window_closed"))
+        self.begun = begun
 
 
 class Stopped(Exception):
@@ -65,6 +78,7 @@ class Engine:
         self.record_folder = ""         # folder that new recordings go into
         self.record_name = ""           # name chosen up front, also used when the hotkey stops a recording
         self.jobs: Dict[int, dict] = {}
+        self._last: Dict[int, Win] = {}                 # every window as it was last seen
         self.shots: Dict[int, object] = {}
         self.log = deque(maxlen=200)
         self._log_n = 0
@@ -105,6 +119,7 @@ class Engine:
     def windows(self) -> List[Win]:
         wins = self.b.list_windows()
         self._snap = (time.monotonic(), wins)
+        self._last.update((w.id, w) for w in wins)
         return wins
 
     def recent(self, age: float = 0.3) -> List[Win]:
@@ -137,7 +152,7 @@ class Engine:
 
     def _follow_cursor(self) -> None:
         x, y = self.b.cursor()
-        top = next((w for w in self.recent() if w.contains(x, y)), None)
+        top = next((w for w in self.recent() if not w.away and w.contains(x, y)), None)
         if not top or top.id != self.master or not self.inset.inside(top, x, y):
             return
         targets = self._targets()
@@ -157,7 +172,7 @@ class Engine:
         for w in (self.recent(age) if age else self.windows()):
             if w.id == wid:
                 return w
-        raise Blocked(T("err.window_gone"))
+        raise Gone(T("err.window_gone"))
 
     def label(self, wid: int) -> str:
         for w in self.windows():
@@ -234,7 +249,7 @@ class Engine:
     def _master_hit(self, x: float, y: float) -> Optional[Win]:
         """Counts only if the click is really on the main window's app area, not on its title bar or on a window covering it."""
         for w in self.recent():                         # front to back
-            if w.contains(x, y):
+            if not w.away and w.contains(x, y):
                 if w.id != self.master:
                     if w.id in self.followers or self.recording:
                         self._explain(T("log.not_master", name=w.title or w.app))
@@ -342,7 +357,7 @@ class Engine:
     def _key(self, ev: dict) -> None:
         # Needs fresh data: right after a window switch, stale data would send keys to the wrong place
         wins = self.windows()
-        if not wins or wins[0].id != self.master:       # only keys typed into the main window
+        if not wins or wins[0].away or wins[0].id != self.master:       # only keys typed into the main window
             return
         if self._live():
             for t in self._targets():
@@ -362,6 +377,8 @@ class Engine:
                 if stop.is_set():
                     raise Stopped()
                 win = self.win(wid)
+                if win.away:                            # going there would pull the person to another desktop
+                    raise Blocked(T("err.away_front"))
                 self.b.focus(win)
                 self._send(win, step, True, stop, speed)
         else:
@@ -369,7 +386,7 @@ class Engine:
 
     def _require_top(self, win: Win, x: float, y: float) -> None:
         for w in self.windows():
-            if w.contains(x, y):
+            if not w.away and w.contains(x, y):
                 if w.id == win.id:
                     return
                 raise Blocked(T("err.blocked", name=w.title or w.app))
@@ -550,7 +567,8 @@ class Engine:
 
     # ---------- playback ----------
     def play(self, macro_id: str, targets: List[int], repeat: int = 1, speed: float = 1.0,
-             stagger: float = 0.0) -> None:
+             stagger: float = 0.0, gap: float = 0.0, duration: float = 0.0) -> None:
+        """Run a script in several windows. Rounds are `gap` seconds apart. With a duration, no new round starts after it is over."""
         macro = self.store.get(macro_id)
         flat = self.store.expand(macro_id)
         if not any(f["s"]["type"] != "wait" for f in flat) and not macro["steps"]:
@@ -561,57 +579,53 @@ class Engine:
             raise ValueError(T("err.recording"))
         repeat = min(max(int(repeat), 0), 100000)
         speed = min(max(float(speed), 0.25), 4.0)
-        stagger = min(max(float(stagger), 0.0), 600.0)
+        stagger = min(max(float(stagger), 0.0), MAX_STAGGER)
+        gap, duration = min(max(float(gap), 0.0), DAY), min(max(float(duration), 0.0), 7 * DAY)
+        if duration:
+            repeat = 0
         with self.lock:
             busy = [t for t in targets if self.jobs.get(t, {}).get("state") == "running"]
             if busy:
                 raise ValueError(T("err.busy", name=self.label(busy[0])))
+            others = {w.id for w in self.windows()}
             begin = time.monotonic() + 0.15             # one shared start time for all windows
             for i, wid in enumerate(targets):
                 job = {"win": wid, "label": self.label(wid), "macro": macro["name"], "mid": macro_id,
                        "where": "", "step": 0,
                        "total": len(macro["steps"]), "round": 1, "repeat": repeat,
-                       "state": "running", "note": "", "stop": threading.Event()}
+                       "state": "running", "note": "", "held": False, "starts": time.time() + 0.15 + i * stagger,
+                       "others": others, "stop": threading.Event()}
                 self.jobs[wid] = job
                 threading.Thread(target=self._run, daemon=True,
-                                 args=(job, flat, speed, begin + i * stagger, self.opts["mode"])).start()
+                                 args=(job, flat, speed, begin + i * stagger, self.opts["mode"], gap, duration)).start()
         self.say(T("log.playing", n=len(targets), name=macro["name"]))
 
-    def _run(self, job: dict, flat: List[dict], speed: float, clock: float, mode: str) -> None:
+    def _run(self, job: dict, flat: List[dict], speed: float, clock: float, mode: str, gap: float = 0.0, duration: float = 0.0) -> None:
         """Follow one shared timeline instead of waiting after each step, so windows never drift apart."""
         stop = job["stop"]
         try:
             self._until(clock, stop)
-            n, restarts = 1, 0
-            while job["repeat"] == 0 or n <= job["repeat"]:
-                job["round"] = n
-                i = 0
-                while i < len(flat):
-                    s = flat[i]["s"]
-                    job["step"], job["where"] = flat[i]["top"] + 1, flat[i]["where"]
-                    clock += s["delay"] / speed
-                    if time.monotonic() - clock > 0.15:     # too far behind: resync the clock instead of rushing
-                        clock = time.monotonic()
-                    if s["type"] == "wait_image":
-                        self._until(clock, stop)
-                        r = self._wait_image(job, s, mode, stop)
-                        clock = time.monotonic()            # each window finds the image at its own time, so restart the clock here
-                        if r == "restart":
-                            restarts += 1
-                            if restarts > 20:
-                                raise Blocked(T("err.restarts"))
-                            i = flat[i]["start"]            # in a combined script, redo only this part
-                            continue
-                    elif s["type"] == "wait":
-                        self._until(clock, stop)
-                    else:
-                        self._until(clock - (0.05 if mode == "background" else 0), stop)
-                        self._perform(job["win"], s, mode, stop, speed, clock)
-                        if s["type"] == "gesture":
-                            clock += max(s["points"][-1][0] / speed, MIN_HOLD)
-                    i += 1
+            n, end = 1, clock + duration if duration else None
+            while True:
+                job["round"], pause = n, gap
+                try:
+                    clock = self._round(job, flat, speed, clock, mode)
+                except Closed as x:
+                    if x.begun and job["repeat"] and n >= job["repeat"]:
+                        raise                           # no round left that could go ahead in a new window
+                    self._wait_reopened(job, x)
+                    n -= not x.begun
+                    pause = max(gap if x.begun else 0, REOPEN)
+                    self.say(T("log.reopened", win=job["label"], s=round(pause)))
                 n += 1
-                clock += 0.05
+                if job["repeat"] and n > job["repeat"]:
+                    self._until(clock + 0.05, stop)
+                    break
+                clock = max(clock, time.monotonic()) + pause if pause else clock + 0.05
+                if end and clock >= end:                # the next round would start too late
+                    break
+                if pause:
+                    job.update(round=n, step=0, where="", starts=time.time() + clock - time.monotonic())
                 self._until(clock, stop)
             job["state"] = "done"
             job["note"] = T("job.done")
@@ -624,6 +638,87 @@ class Engine:
         except Exception as e:
             job["state"], job["note"] = "failed", T("job.crashed", where=self._where(job), err=reason(e))
             self.say(T("log.pair", a=job["label"], b=job["note"]), "error")
+
+    def _round(self, job: dict, flat: List[dict], speed: float, clock: float, mode: str) -> float:
+        """Go through the steps once and return the time on the shared clock."""
+        stop, i, restarts = job["stop"], 0, 0
+        while i < len(flat):
+            s = flat[i]["s"]
+            job["step"], job["where"] = flat[i]["top"] + 1, flat[i]["where"]
+            clock += s["delay"] / speed
+            if time.monotonic() - clock > 0.15:         # too far behind: resync the clock instead of rushing
+                clock = time.monotonic()
+            try:
+                if s["type"] == "wait_image":
+                    self._until(clock, stop)
+                    r = self._wait_image(job, s, mode, stop)
+                    clock = time.monotonic()            # each window finds the image at its own time, so restart the clock here
+                    if r == "restart":
+                        restarts += 1
+                        if restarts > 20:
+                            raise Blocked(T("err.restarts"))
+                        i = flat[i]["start"]            # in a combined script, redo only this part
+                        continue
+                elif s["type"] == "wait":
+                    self._until(clock, stop)
+                else:
+                    self._until(clock - (0.05 if mode == "background" else 0), stop)
+                    self._perform(job["win"], s, mode, stop, speed, clock)
+                    if s["type"] == "gesture":
+                        clock += max(s["points"][-1][0] / speed, MIN_HOLD)
+            except Gone:                                # nothing was sent yet, so the same step can be done again
+                if not self.bring_back(job["win"], job["label"], stop, job):
+                    raise Closed(i > 0)
+                clock = time.monotonic()
+                continue
+            i += 1
+        return clock
+
+    def bring_back(self, wid: int, label: str, stop: threading.Event, job: Optional[dict] = None) -> bool:
+        """Open a window again that was minimized or hidden, and wait until it is there. False: it was closed."""
+        old, told = self._last.get(wid), False
+        try:
+            while not any(w.id == wid for w in self.windows()):
+                if old is None or not self.b.reopen(old):
+                    return False
+                if not told:
+                    told = True
+                    self.say(T("log.opening", win=label))
+                    if job:
+                        job.update(held=True, note=T("job.opening"))
+                self._until(time.monotonic() + 0.4, stop)
+            if told:
+                self._until(time.monotonic() + 0.6, stop)           # let the opening animation finish
+            return True
+        finally:
+            if job:
+                job.update(held=False, note="")
+
+    def _wait_reopened(self, job: dict, closed: Exception) -> None:
+        """Take over the window that the person opens in place of a closed one. It is known by app and title."""
+        old = self._last.get(job["win"])
+        if old is None or not old.title:
+            raise closed
+        self.say(T("log.closed", win=job["label"], m=round(REOPEN_WAIT / 60)), "warn")
+        job.update(held=True, note=T("job.closed"))
+        until = time.monotonic() + REOPEN_WAIT
+        try:
+            while True:
+                wins = self.windows()
+                with self.lock:
+                    new = next((w for w in wins if (w.app, w.title) == (old.app, old.title) and w.id not in job["others"]
+                                and self.jobs.get(w.id, {}).get("state") != "running"), None)
+                    if new:
+                        if self.jobs.get(job["win"]) is job:
+                            del self.jobs[job["win"]]
+                        self.jobs[new.id] = job
+                        job["win"] = new.id
+                        return
+                if time.monotonic() > until:
+                    raise closed
+                self._until(time.monotonic() + 1, job["stop"])
+        finally:
+            job.update(held=False, note="")
 
     @staticmethod
     def _where(job: dict) -> str:
@@ -770,6 +865,8 @@ class Engine:
         ids = ([self.master] if self.master else []) + self.followers
         wins = {w.id: w for w in self.windows()}
         wins = [wins[i] for i in ids if i in wins]
+        if any(w.away for w in wins):
+            raise ValueError(T("err.away_place"))
         if len(wins) < 1:
             raise ValueError(T("err.pick_windows"))
         n = len(wins)
@@ -802,6 +899,8 @@ class Engine:
         games = [w for i in ids for w in wins if w.id == i]
         if not games:
             raise ValueError(T("err.pick_windows"))
+        if any(w.away for w in games):
+            raise ValueError(T("err.away_place"))
         names = {c["ui.title"] for c in CATALOG.values()}
         panel = next((w for w in wins if w.id not in ids and any(n in w.title for n in names)), None)
         if panel is None:
@@ -852,6 +951,8 @@ class Engine:
     def _covered(wins: List[Win], i: int) -> int:
         """Percentage covered by windows in front. macOS may slow down an app that is almost fully covered."""
         w, n, hit = wins[i], 10, 0
+        if w.away:
+            return 0
         for a in range(n):
             for c in range(n):
                 x, y = w.x + (a + .5) * w.w / n, w.y + (c + .5) * w.h / n
@@ -873,7 +974,7 @@ class Engine:
                 "lang": self.lang, "sent": self._sent, "hits": list(self._hits), "full_speed": speed,
                 "windows": [{"id": w.id, "app": w.app, "title": w.title,
                              "w": round(w.w), "h": round(w.h),
-                             "covered": self._covered(wins, i) if w.id in used else 0}
+                             "away": w.away, "covered": self._covered(wins, i) if w.id in used else 0}
                             for i, w in enumerate(wins)],
                 "latency": [round(lat[len(lat) // 2]), round(lat[-1])] if lat else None,
                 "master": self.master, "followers": self.followers, "sync": self.sync,
@@ -883,7 +984,7 @@ class Engine:
                  "steps": self.recording["steps"][-24:]},
                 "last_recorded": self.last_recorded, "last_named": self.last_named,
                 "record_name": self.record_name, "record_folder": self.record_folder, "folders": folders, "detect": self.detecting,
-                "jobs": [{k: v for k, v in j.items() if k != "stop"} for j in self.jobs.values()],
+                "jobs": [{k: v for k, v in j.items() if k not in ("stop", "others")} for j in self.jobs.values()],
                 "macros": macros, "schedules": schedules, "now": time.time(), "log": list(self.log)[-60:],
                 "perms": self.b.permissions(), "demo": getattr(self.b, "demo", False),
             }

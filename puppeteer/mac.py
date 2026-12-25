@@ -55,6 +55,7 @@ class MacBackend:
             Q.NSActivityUserInitiatedAllowingIdleSystemSleep | Q.NSActivityLatencyCritical, "Puppeteer")
         self._hold = None
         self._fast = True
+        self._seen, self._far, self._far_lock = set(), (-9.0, set(), []), threading.Lock()
         self._src = Q.CGEventSourceCreate(Q.kCGEventSourceStateHIDSystemState)
         self._tap = None
         self._me = os.getpid()
@@ -85,20 +86,80 @@ class MacBackend:
 
     # ---------- windows ----------
     def list_windows(self) -> List[Win]:
-        opt = Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements
-        out = []
-        for d in Q.CGWindowListCopyWindowInfo(opt, Q.kCGNullWindowID) or []:
-            if d.get("kCGWindowLayer", 1) != 0 or d.get("kCGWindowAlpha", 1) == 0:
-                continue
-            b = d["kCGWindowBounds"]
-            pid = int(d["kCGWindowOwnerPID"])
-            if pid == self._me or b["Width"] < MIN_W or b["Height"] < MIN_H:
-                continue
-            out.append(Win(int(d["kCGWindowNumber"]), pid,
-                           d.get("kCGWindowOwnerName") and str(d["kCGWindowOwnerName"]) or T("name.unknown_app"),
-                           str(d.get("kCGWindowName") or ""),
-                           float(b["X"]), float(b["Y"]), float(b["Width"]), float(b["Height"])))
-        return out
+        """Windows on this desktop from front to back, then known ones that are on another desktop.
+
+        macOS leaves windows out of the first list as soon as the person switches to another desktop or a
+        full-screen app. Jobs must go on then, so every window seen once is looked up in the full list.
+        """
+        out = [w for w in map(self._window, self._info(Q.kCGWindowListOptionOnScreenOnly)) if w]
+        here = {w.id for w in out}
+        with self._far_lock:
+            self._seen |= here
+            lost = self._seen - here
+            if not lost:
+                return out
+            when, asked, far = self._far
+            if time.monotonic() - when > 1.5 or lost - asked:
+                every = {int(d["kCGWindowNumber"]): d for d in self._info(Q.kCGWindowListOptionAll)}
+                self._seen &= here | set(every)         # closed for good
+                far = [w for w in (self._window(every[i], True) for i in lost if i in every) if w and not self._parked(w)]
+                self._far = (time.monotonic(), lost, far)
+            return out + [w for w in far if w.id in lost]
+
+    @staticmethod
+    def _info(which: int):
+        return Q.CGWindowListCopyWindowInfo(which | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or []
+
+    def _window(self, d, away: bool = False) -> Optional[Win]:
+        if d.get("kCGWindowLayer", 1) != 0 or d.get("kCGWindowAlpha", 1) == 0:
+            return None
+        b = d["kCGWindowBounds"]
+        pid = int(d["kCGWindowOwnerPID"])
+        if pid == self._me or b["Width"] < MIN_W or b["Height"] < MIN_H:
+            return None
+        return Win(int(d["kCGWindowNumber"]), pid, d.get("kCGWindowOwnerName") and str(d["kCGWindowOwnerName"]) or T("name.unknown_app"),
+                   str(d.get("kCGWindowName") or ""), float(b["X"]), float(b["Y"]), float(b["Width"]), float(b["Height"]), away)
+
+    def _parked(self, win: Win) -> bool:
+        """Hidden or minimized to the Dock. Such windows do not draw, so they do not count as being on another desktop."""
+        try:
+            ra = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(win.pid)
+            if ra is not None and ra.isHidden():
+                return True
+            app = AX.AXUIElementCreateApplication(win.pid)
+            w = self._ax_window(app, win)               # lists this desktop and the Dock only
+            if w is None:
+                return self._in_dock(app, win) is not None
+            err, small = AX.AXUIElementCopyAttributeValue(w, "AXMinimized", None)
+            return not err and bool(small)
+        except Exception:
+            return False
+
+    def reopen(self, win: Win) -> bool:
+        """Show a window again that was hidden or minimized to the Dock. False means that it was closed."""
+        ra = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(win.pid)
+        if ra is None or not any(int(d["kCGWindowNumber"]) == win.id for d in self._info(Q.kCGWindowListOptionAll)):
+            return False
+        if ra.isHidden():
+            ra.unhide()
+        app = AX.AXUIElementCreateApplication(win.pid)
+        w = self._ax_window(app, win) or self._in_dock(app, win)
+        if w is not None:
+            AX.AXUIElementSetAttributeValue(w, "AXMinimized", False)
+        with self._far_lock:
+            self._far = (-9.0, set(), [])               # look again at once
+        return True
+
+    @staticmethod
+    def _in_dock(app, win: Win):
+        """The minimized window with this title, in case its position no longer matches."""
+        err, wins = AX.AXUIElementCopyAttributeValue(app, "AXWindows", None)
+        for w in [] if err or not wins else wins:
+            e1, small = AX.AXUIElementCopyAttributeValue(w, "AXMinimized", None)
+            e2, title = AX.AXUIElementCopyAttributeValue(w, "AXTitle", None)
+            if not e1 and small and not e2 and win.title and str(title) == win.title:
+                return w
+        return None
 
     def _ax_window(self, app, win: Win):
         """The Accessibility API has no window numbers, so match by position and size."""
@@ -190,7 +251,7 @@ class MacBackend:
                 pass
             if img is not None:
                 return img
-            self._fast = False
+            self._fast = win.away                       # one failure on another desktop says nothing about the method
         return vision.decode(self.capture(win))
 
     @staticmethod

@@ -33,6 +33,7 @@ class FakeBackend:
         self.recipe = RECIPES[0]
         self.accepts = set(RECIPES) | {"fg"}            # delivery methods this fake app reacts to
         self.page = {w.id: 0 for w in self.wins}        # tapping "bag" switches the whole screen
+        self.dock = {}                                  # minimized windows
         self.stuck = set()                              # windows that cannot be brought to the front
 
     def permissions(self):
@@ -47,6 +48,18 @@ class FakeBackend:
     def list_windows(self) -> List[Win]:
         with self.lock:
             return list(self.wins)
+
+    def minimize(self, wid):
+        with self.lock:
+            self.dock[wid] = next(w for w in self.wins if w.id == wid)
+            self.wins = [w for w in self.wins if w.id != wid]
+
+    def reopen(self, win):
+        with self.lock:
+            back = self.dock.pop(win.id, None)
+            if back:
+                self.wins.append(back)
+            return back is not None
 
     def start(self, feed: Callable[[dict], None]):
         self.feed = feed
