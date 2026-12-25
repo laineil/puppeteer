@@ -29,6 +29,7 @@ class FakeBackend:
         self.pos = (5.0, 5.0)
         self.woken = 0
         self.fast = False
+        self.secrets = {}
         self.moves = {}
         self.recipe = RECIPES[0]
         self.accepts = set(RECIPES) | {"fg"}            # delivery methods this fake app reacts to
@@ -119,6 +120,17 @@ class FakeBackend:
 
     def hid_key(self, win, code, down, flags):
         self._log(self.list_windows()[0], "fg", "key", code, down, flags)
+
+    def type_char(self, win, ch, fg):
+        self._log(win, "fg" if fg else "bg", "text", ch)
+
+    def secret(self, name):
+        return self.secrets.get(name, "")
+
+    def keep_secret(self, name, value):
+        self.secrets.pop(name, None)
+        if value:
+            self.secrets[name] = value
 
     def cursor(self):
         return self.pos

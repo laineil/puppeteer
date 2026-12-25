@@ -516,7 +516,7 @@ def overlap(a, b):
 @pytest.mark.parametrize("min_browser", [0, 700])
 def test_dock_never_overlaps(tmp_path, n, w, h, min_browser):
     b = FakeBackend(n, w, h)
-    b.wins.insert(0, Win(500, 1, "Safari", CATALOG["zh-Hant"]["ui.title"], 0, 38, 1920, 962))
+    b.wins.insert(0, Win(500, 1, "Safari", CATALOG["zh-TW"]["ui.title"], 0, 38, 1920, 962))
     b.got[500], b.marks[500] = [], []
     place = b.place
     b.place = lambda win, x, y, ww, hh: place(win, x, y, max(ww, min_browser) if win.id == 500 else ww, hh)
@@ -534,7 +534,7 @@ def test_dock_never_overlaps(tmp_path, n, w, h, min_browser):
 
 def test_dock_fits_users_screen_without_shrinking(tmp_path):
     b = FakeBackend(3, 445, 768)
-    b.wins.insert(0, Win(500, 1, "Safari", CATALOG["zh-Hant"]["ui.title"], 0, 38, 1920, 962))
+    b.wins.insert(0, Win(500, 1, "Safari", CATALOG["zh-TW"]["ui.title"], 0, 38, 1920, 962))
     e = Engine(b, MacroStore(str(tmp_path)))
     e.select(101, [102, 103])
     e.dock()

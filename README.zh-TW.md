@@ -6,9 +6,9 @@
 
 <p align="center"><a href="README.md">English</a></p>
 
-<p align="center"><img src="docs/images/zh-Hant/home.webp" alt="傀儡師首頁"></p>
+<p align="center"><img src="docs/images/zh-TW/home.webp" alt="傀儡師首頁"></p>
 
-同時控制多個 Mac app 視窗，錄製、重播腳本，用資料夾整理，也能排好時間自動執行。它操作的是一般的 Mac 視窗，不限定某一個程式，遊戲、BlueStacks Air 這類模擬器、瀏覽器或一般軟體都可以用。
+同時控制多個 Mac app 視窗，錄製、重播腳本，用資料夾整理，也能排好時間自動執行，或交給 AI 操作。它操作的是一般的 Mac 視窗，不限定某一個程式，遊戲、BlueStacks Air 這類模擬器、瀏覽器或一般軟體都可以用。
 
 > 目前實機測試過的是 BlueStacks Air。不是每個 app 都收得到背景點擊，換新的 app 時請先跑「自動測試」，背景方式都不行就改用「前景」。
 
@@ -18,16 +18,16 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="docs/images/zh-Hant/sync.webp"><img src="docs/images/zh-Hant/sync.webp" alt="同步"></a><br><b>同步</b><br>在主視窗點擊、拖曳、捲動，跟隨的視窗同時做一樣的事。</td>
-<td width="50%" valign="top"><a href="docs/images/zh-Hant/scripts.webp"><img src="docs/images/zh-Hant/scripts.webp" alt="腳本"></a><br><b>腳本</b><br>用資料夾整理，選好視窗就執行。每個腳本會記住上次的設定。</td>
+<td width="50%" valign="top"><a href="docs/images/zh-TW/sync.webp"><img src="docs/images/zh-TW/sync.webp" alt="同步"></a><br><b>同步</b><br>在主視窗點擊、拖曳、捲動，跟隨的視窗同時做一樣的事。</td>
+<td width="50%" valign="top"><a href="docs/images/zh-TW/scripts.webp"><img src="docs/images/zh-TW/scripts.webp" alt="腳本"></a><br><b>腳本</b><br>用資料夾整理，選好視窗就執行。每個腳本會記住上次的設定。</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="docs/images/zh-Hant/record.webp"><img src="docs/images/zh-Hant/record.webp" alt="錄製"></a><br><b>錄製</b><br>選一個視窗操作一遍，就存成腳本。</td>
-<td width="50%" valign="top"><a href="docs/images/zh-Hant/combine.webp"><img src="docs/images/zh-Hant/combine.webp" alt="合成"></a><br><b>合成</b><br>把多個腳本依序接成一個，一次跑完。</td>
+<td width="50%" valign="top"><a href="docs/images/zh-TW/record.webp"><img src="docs/images/zh-TW/record.webp" alt="錄製"></a><br><b>錄製</b><br>選一個視窗操作一遍，就存成腳本。</td>
+<td width="50%" valign="top"><a href="docs/images/zh-TW/combine.webp"><img src="docs/images/zh-TW/combine.webp" alt="合成"></a><br><b>合成</b><br>把多個腳本依序接成一個，一次跑完。</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="docs/images/zh-Hant/schedule.webp"><img src="docs/images/zh-Hant/schedule.webp" alt="排程"></a><br><b>排程</b><br>設定時間或週期，到時自動執行。</td>
-<td width="50%" valign="top"><a href="docs/images/zh-Hant/settings.webp"><img src="docs/images/zh-Hant/settings.webp" alt="設定"></a><br><b>設定</b><br>主題、字型、文字大小、語言和送出方式。</td>
+<td width="50%" valign="top"><a href="docs/images/zh-TW/schedule.webp"><img src="docs/images/zh-TW/schedule.webp" alt="排程"></a><br><b>排程</b><br>設定時間或週期，到時自動執行。</td>
+<td width="50%" valign="top"><a href="docs/images/zh-TW/ai.webp"><img src="docs/images/zh-TW/ai.webp" alt="AI 代理"></a><br><b>AI 代理</b><br>寫一句話交代任務，AI 看著畫面替你操作。</td>
 </tr>
 </table>
 
@@ -36,9 +36,12 @@
 需要 Mac 和 Python 3.9 以上。在終端機執行：
 
 ```bash
-cd PUPPETEER
+git clone https://github.com/laineil/puppeteer.git
+cd puppeteer
 bash start.sh
 ```
+
+沒有 git 的話，到 [GitHub 頁面](https://github.com/laineil/puppeteer) 按 **Code → Download ZIP**，解壓縮後在那個資料夾執行 `bash start.sh`。
 
 第一次會自動建立獨立環境並安裝套件，之後會直接啟動，並在瀏覽器開啟控制面板 `http://127.0.0.1:8777/`。
 
@@ -54,9 +57,14 @@ python -m puppeteer
 
 ## 更新
 
-用新版覆蓋 `PUPPETEER` 資料夾，再執行 `bash start.sh`。腳本、排程和設定存在別的位置，不受影響。
+先在終端機按 `Control + C` 停止程式，再到 `puppeteer` 資料夾執行：
 
-從 0.9.2 或更早的版本升級時，舊的程式資料夾叫 `multipilot`。新版第一次啟動會把腳本、排程和設定複製過來，舊的資料保留不動。確認都在之後，就可以刪掉 `multipilot` 資料夾。
+```bash
+git pull
+bash start.sh
+```
+
+用 ZIP 下載的話，重新下載，用新資料夾取代舊的。腳本、排程和設定存在別的位置，不受影響。
 
 ## 開啟權限
 
@@ -66,13 +74,13 @@ python -m puppeteer
 |---|---|
 | 輔助使用 | 送出點擊、排列視窗 |
 | 輸入監控 | 讀取你在主視窗的操作 |
-| 螢幕錄製 | 自動測試與等待畫面 |
+| 螢幕錄製 | 自動測試、等待畫面與 AI 代理 |
 
 允許後，要**完全結束終端機**（Command + Q）再重新執行才會生效。
 
-## 面板的八個頁面
+## 面板的九個頁面
 
-左邊的功能列可以切換頁面，每個功能只放在自己的頁面。「全部停止」固定在功能列下方，在哪一頁都能按。
+左邊的功能列可以切換頁面，每個功能只放在自己的頁面。設定旁邊的「?」可以點開看說明。「全部停止」固定在功能列下方，在哪一頁都能按。
 
 | 頁面 | 內容 |
 |---|---|
@@ -82,10 +90,11 @@ python -m puppeteer
 | 腳本 | 用資料夾整理腳本、選視窗執行、看執行進度，需要時展開步驟來調整 |
 | 合成 | 把多個腳本接成一個 |
 | 排程 | 設定時間或週期，到時自動在指定的視窗執行腳本 |
+| AI 代理 | 寫一句話，AI 看著畫面操作選定的視窗 |
 | 紀錄 | 完整紀錄，可以只看問題 |
 | 設定 | 主題、字型、文字大小、語言、送出方式、快速鍵、權限 |
 
-面板不會持續擷取視窗畫面，只有框選「等待畫面」和「自動測試」時才拍一張截圖。
+面板不會持續擷取視窗畫面。只有框選「等待畫面」、「自動測試」和 AI 代理執行時才會拍截圖。
 
 ## 外觀
 
@@ -97,9 +106,9 @@ python -m puppeteer
 
 <table>
 <tr>
-<td width="33%" align="center"><a href="docs/images/zh-Hant/sync.webp"><img src="docs/images/zh-Hant/sync.webp" alt="星夜戰殿"></a><br>星夜戰殿</td>
-<td width="33%" align="center"><a href="docs/images/zh-Hant/theme-light.webp"><img src="docs/images/zh-Hant/theme-light.webp" alt="淺色"></a><br>淺色</td>
-<td width="33%" align="center"><a href="docs/images/zh-Hant/theme-dark.webp"><img src="docs/images/zh-Hant/theme-dark.webp" alt="深色"></a><br>深色</td>
+<td width="33%" align="center"><a href="docs/images/zh-TW/sync.webp"><img src="docs/images/zh-TW/sync.webp" alt="星夜戰殿"></a><br>星夜戰殿</td>
+<td width="33%" align="center"><a href="docs/images/zh-TW/theme-light.webp"><img src="docs/images/zh-TW/theme-light.webp" alt="淺色"></a><br>淺色</td>
+<td width="33%" align="center"><a href="docs/images/zh-TW/theme-dark.webp"><img src="docs/images/zh-TW/theme-dark.webp" alt="深色"></a><br>深色</td>
 </tr>
 </table>
 
@@ -181,6 +190,49 @@ python -m puppeteer
 - 視窗用 app 和標題來認，app 關掉再重開也找得到，所以每個視窗的名稱最好不同。有視窗沒開時，會在其他開著的視窗執行，並寫進「紀錄」。
 - 正在被排程使用的腳本不能刪除，要先刪掉排程。
 
+## AI 代理
+
+用你自己的 AI 帳號，讓 AI 看著畫面操作視窗。
+
+1. 在「AI 代理」頁的「連接 AI」選一個服務，照畫面上的步驟連接，再按「測試連線」。
+2. 寫下要做的事，勾選視窗，按「交給 AI」。
+3. 下面會列出每一步在想什麼、做了什麼。做完後可以按「存成腳本」，之後不用 AI 就能重播或排程。
+
+### 記憶
+
+- 你回答過 AI 的問題會記在「AI 記得的事」，下次在同一個 app 交給 AI 時會一起帶上，不會再問一樣的事。也可以自己加，或按 ✕ 刪掉。
+- 同一個視窗之前交代過的任務和結果也會帶上，重新開啟程式後才會清空。
+- 答應過一次的花費、刪除或傳訊息，下次還是會再問。想讓它以後都直接做，請在回答裡寫明「之後都可以」。真的要付錢的事每次都會問。
+- 問到密碼或驗證碼的回答不會記下來。
+- 畫面只會顯示這一次的對話，之前的收在「先前的對話」裡。
+
+### 連接方式
+
+| 服務 | 用訂閱 | 用 API 金鑰 |
+|---|---|---|
+| Claude | 可以，透過官方的 Claude Code。需要付費方案 | 可以 |
+| ChatGPT | 可以，透過官方的 Codex CLI | 可以 |
+| Gemini | 不行，Google 不允許其他程式使用訂閱 | 可以 |
+
+- **用訂閱：** 工具執行你自己安裝、自己登入的官方程式，用的是你方案的額度。工具看不到帳號密碼，也不會讀取登入資料。
+- **用 API 金鑰：** 依用量另外計費，和訂閱分開。金鑰存在 macOS 的鑰匙圈，不會寫進檔案，也不會傳回面板。
+- 用訂閱的方式只適合你自己使用。要把這個工具提供給別人時，請改用 API 金鑰，並先看各家的條款。
+
+### 多個視窗
+
+- **每個視窗各自判斷：** 每個視窗都有自己的 AI 在看，畫面不同也沒關係，額度會用掉好幾倍。
+- **AI 看第一個，其他照做：** 只用一份額度，但所有視窗的畫面要一樣。
+
+### 安全
+
+- AI 只收到選定視窗的截圖，只能回覆點擊、拖曳、捲動、打字和等待，而且只會落在選定的視窗內。它不能執行指令，也不能讀你的檔案。
+- AI 被要求在花真錢、花貴重貨幣、刪除東西、傳訊息給別人之前先問你，也不會輸入密碼。這是交代給 AI 的規則，不是保證。**不放心時請打開「每一步先問我」，或先用不重要的帳號試。**
+- 到達步數上限，或連續 6 次畫面都沒變，會自動停下。`Control + Option + X` 可以隨時停止。
+
+### 它不適合做什麼
+
+AI 看一次畫面、想一步，通常要好幾秒，不適合需要即時反應的戰鬥。適合收信、領獎、整理背包這類選單操作。AI 看不到你自己的操作，不能「看我做一遍再學」。固定的流程請用「錄製」，再設定「執行間隔」。或讓 AI 做一次，再存成腳本，會快很多，也不會再用到額度。
+
 ## 語言
 
 在「設定」切換，會立即生效並記住。要新增語言，複製 `puppeteer/locales/en.json`，用語言代碼命名，翻譯裡面的文字，重新啟動後就會出現在選單。
@@ -189,7 +241,8 @@ python -m puppeteer
 
 - 前景模式每次點擊前，都會確認那個位置真的是目標視窗。被別的視窗擋住就不點，並寫進紀錄。
 - 鍵盤同步與錄製預設關閉。開啟後，在主視窗打的字會存進腳本檔，輸入密碼前請先關掉。
-- 面板只接受這台電腦的連線，不會把任何資料傳到網路上。
+- 面板只接受這台電腦的連線。除了你啟用的 AI 代理，不會把任何資料傳到網路上。
+- 你告訴 AI 的事存在同一個資料夾的 `ai-notes.json`，只有交給 AI 時才會傳給你選的服務。
 - 腳本存在 `~/Library/Application Support/Puppeteer`，每個腳本一個 JSON 檔，更新程式不會遺失。
 
 ## 同步慢半拍時
@@ -200,7 +253,7 @@ python -m puppeteer
 
 ## 視窗不見時
 
-腳本和排程執行到一半，視窗可能被蓋住、移走或關掉：
+腳本、排程和 AI執行到一半，視窗可能被蓋住、移走或關掉：
 
 | 視窗的狀況 | 會怎麼做 |
 |---|---|
@@ -208,7 +261,7 @@ python -m puppeteer
 | 縮到 Dock，或被隱藏 | 自動打開視窗，從同一步繼續 |
 | 被關閉 | 這一次停止。後面還有次數時，最多等 30 分鐘。重新打開同名的視窗後，先留至少 1 分鐘載入，再接著跑下一次 |
 
-同步不會自動打開縮到 Dock 的視窗。關掉面板的瀏覽器分頁不影響執行，但終端機裡的程式要開著。
+AI 代理遇到視窗關閉時會直接停止。同步不會自動打開縮到 Dock 的視窗。關掉面板的瀏覽器分頁不影響執行，但終端機裡的程式要開著。
 
 ## 視窗被蓋住時
 
@@ -232,6 +285,10 @@ macOS 有時會讓看不到的 app 降速。兩種處理方式：
 - 有些 app 和許多遊戲禁止多開或自動化，使用前請先看該 app 的條款。
 
 ## 授權
+
+Copyright (c) 2026 Laineil
+
+傀儡師採用 [Apache License 2.0](LICENSE) 授權。
 
 內附的字型 Noto Serif TC、jf open 粉圓（Huninn）、霞鶩文楷 TC 採用 SIL Open Font License 1.1，條文在 `puppeteer/assets/FONT-LICENSES.txt`。
 

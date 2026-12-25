@@ -41,6 +41,9 @@ _DRAG = (Q.kCGEventLeftMouseDragged, Q.kCGEventRightMouseDragged)
 _BTN = (Q.kCGMouseButtonLeft, Q.kCGMouseButtonRight)
 
 
+KEYCHAIN = "Puppeteer AI"
+
+
 class MacBackend:
     demo = False
     recipes = RECIPES
@@ -330,6 +333,24 @@ class MacBackend:
 
     def hid_key(self, win: Win, code: int, down: bool, flags: int) -> None:
         Q.CGEventPost(Q.kCGHIDEventTap, self._keyev(code, down, flags))
+
+    def type_char(self, win: Win, ch: str, fg: bool) -> None:
+        """Type one character of any language. It is sent as text, so the keyboard layout does not matter."""
+        for down in (True, False):
+            ev = self._keyev(0, down, 0)
+            Q.CGEventKeyboardSetUnicodeString(ev, len(ch.encode("utf-16-le")) // 2, ch)
+            Q.CGEventPost(Q.kCGHIDEventTap, ev) if fg else Q.CGEventPostToPid(win.pid, ev)
+
+    # ---------- API keys, kept in the login keychain ----------
+    def secret(self, name: str) -> str:
+        r = subprocess.run(["/usr/bin/security", "find-generic-password", "-a", name, "-s", KEYCHAIN, "-w"], capture_output=True, timeout=30)
+        return r.stdout.decode().strip() if r.returncode == 0 else ""
+
+    def keep_secret(self, name: str, value: str) -> None:
+        """The key goes in through standard input, because command arguments are visible to other programs."""
+        cmd = ('add-generic-password -U -a "%s" -s "%s" -w "%s"\n' if value else 'delete-generic-password -a "%s" -s "%s"\n') % (
+            (name, KEYCHAIN, value) if value else (name, KEYCHAIN))
+        subprocess.run(["/usr/bin/security", "-i"], input=cmd.encode(), capture_output=True, timeout=30)
 
     def cursor(self):
         p = Q.CGEventGetLocation(Q.CGEventCreate(None))

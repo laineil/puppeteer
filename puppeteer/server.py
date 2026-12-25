@@ -96,6 +96,30 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
             e.sched.run_now(d["id"])
         elif path == "schedule/delete":
             e.sched.delete(d["id"])
+        elif path == "ai/choose":
+            e.agent.ai.choose(d)
+            e.agent.ai.check(e.agent.ai.use)
+        elif path == "ai/check":
+            e.agent.ai.check_all()
+        elif path == "ai/key":
+            e.agent.ai.keep_key(str(d.get("name")), str(d.get("key") or ""))
+        elif path == "ai/test":
+            return e.agent.test()
+        elif path == "ai/start":
+            e.agent.start(str(d.get("goal") or ""), [int(x) for x in d["windows"]], bool(d.get("mirror")), bool(d.get("confirm")), d.get("limit", 40))
+        elif path == "ai/reply":
+            e.agent.reply(str(d["id"]), bool(d.get("ok")), str(d.get("text") or ""))
+        elif path == "ai/stop":
+            e.agent.stop(str(d["id"]))
+        elif path == "ai/note":
+            if not e.agent.notes.add("told", str(d.get("text") or ""), app=str(d.get("app") or "")):
+                raise ValueError(T("err.ai_note"))
+        elif path == "ai/unnote":
+            e.agent.notes.remove(str(d.get("id") or ""))
+        elif path == "ai/forget":
+            e.agent.forget()
+        elif path == "ai/save":
+            return e.agent.save(str(d["id"]), str(d.get("name") or ""))
         elif path == "stop":
             e.stop_job(int(d["win"]))
         elif path == "stopall":

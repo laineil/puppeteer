@@ -18,6 +18,8 @@ CATALOG: Dict[str, dict] = {}
 for _p in sorted(glob.glob(os.path.join(_DIR, "*.json"))):
     with open(_p, encoding="utf-8") as _f:
         CATALOG[os.path.basename(_p)[:-5]] = json.load(_f)
+if "zh-TW" in CATALOG:                                 # up to 1.0.1 it was called zh-Hant; the old file may still lie in the folder
+    CATALOG.pop("zh-Hant", None)
 LANGS = {code: data["_name"] for code, data in CATALOG.items()}
 
 

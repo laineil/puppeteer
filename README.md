@@ -4,11 +4,11 @@
 
 <p align="center"><b>One pair of hands. Every window moves.</b></p>
 
-<p align="center"><a href="README.zh-Hant.md">繁體中文</a></p>
+<p align="center"><a href="README.zh-TW.md">繁體中文</a></p>
 
 <p align="center"><img src="docs/images/en/home.webp" alt="The Puppeteer home page"></p>
 
-Control several Mac app windows at the same time, record and replay scripts, keep them in folders, schedule them to run by themselves. It works on ordinary Mac windows, so it is not tied to one program: games, emulators such as BlueStacks Air, browsers and everyday apps can all be used.
+Control several Mac app windows at the same time, record and replay scripts, keep them in folders, schedule them to run by themselves, or hand the work to an AI. It works on ordinary Mac windows, so it is not tied to one program: games, emulators such as BlueStacks Air, browsers and everyday apps can all be used.
 
 > Real-device testing so far has been with BlueStacks Air. Not every app accepts background clicks. For a new app, run **Auto test** first, and use **Foreground** if no background method works.
 
@@ -27,7 +27,7 @@ The windows and scripts shown are sample data. Click a picture to enlarge it.
 </tr>
 <tr>
 <td width="50%" valign="top"><a href="docs/images/en/schedule.webp"><img src="docs/images/en/schedule.webp" alt="Schedule"></a><br><b>Schedule</b><br>Set times or an interval, and scripts run by themselves.</td>
-<td width="50%" valign="top"><a href="docs/images/en/settings.webp"><img src="docs/images/en/settings.webp" alt="Settings"></a><br><b>Settings</b><br>Themes, fonts, text size, language and how clicks are delivered.</td>
+<td width="50%" valign="top"><a href="docs/images/en/ai.webp"><img src="docs/images/en/ai.webp" alt="AI agent"></a><br><b>AI agent</b><br>Describe a task in a sentence, and an AI operates the windows by looking at the screen.</td>
 </tr>
 </table>
 
@@ -36,9 +36,12 @@ The windows and scripts shown are sample data. Click a picture to enlarge it.
 You need a Mac and Python 3.9 or later. In Terminal:
 
 ```bash
-cd PUPPETEER
+git clone https://github.com/laineil/puppeteer.git
+cd puppeteer
 bash start.sh
 ```
+
+No git? On the [GitHub page](https://github.com/laineil/puppeteer), choose **Code → Download ZIP**, unzip it, and run `bash start.sh` in the unzipped folder.
 
 The first run sets up its own environment and installs what it needs. After that it starts right away and opens the control panel at `http://127.0.0.1:8777/`.
 
@@ -54,9 +57,14 @@ To try the panel without touching any real window: `bash start.sh --demo`
 
 ## Updating
 
-Replace the `PUPPETEER` folder with the new one and run `bash start.sh`. Scripts, schedules and settings are stored elsewhere and are not affected.
+Press `Control + C` in the terminal to stop the program, then in the `puppeteer` folder run:
 
-Up to 0.9.2 the program folder was called `multipilot`. The first start of the new version copies your scripts, schedules and settings over and leaves the old ones as they were. Once you see that everything is there, you can delete the `multipilot` folder.
+```bash
+git pull
+bash start.sh
+```
+
+If you downloaded the ZIP, download it again and use the new folder in place of the old one. Scripts, schedules and settings are stored elsewhere and are not affected.
 
 ## Permissions
 
@@ -66,13 +74,13 @@ The panel lists any missing permission at the top. In System Settings → Privac
 |---|---|
 | Accessibility | Sending clicks and arranging windows |
 | Input Monitoring | Reading what you do in the main window |
-| Screen Recording | Auto test and waiting for images |
+| Screen Recording | Auto test, waiting for images and the AI agent |
 
 Then **quit the terminal completely** (Command + Q) and start again.
 
 ## Pages
 
-Use the bar on the left to switch pages. Each feature lives on its own page, and **Stop all** stays in the bar.
+Use the bar on the left to switch pages. Each feature lives on its own page, and **Stop all** stays in the bar. Click the **?** beside a setting to read what it does.
 
 | Page | What it has |
 |---|---|
@@ -82,10 +90,11 @@ Use the bar on the left to switch pages. Each feature lives on its own page, and
 | Scripts | Keep scripts in folders, pick windows to run in, watch progress, and open the steps when you want to adjust them |
 | Combine | Join several scripts into one |
 | Schedule | Set a time or an interval, and a script runs by itself in the windows you pick |
+| AI agent | Describe a task, and an AI operates the chosen windows by looking at the screen |
 | Log | The full log, with a filter for problems |
 | Settings | Theme, font, text size, language, delivery method, shortcuts, permissions |
 
-The panel does not keep capturing your windows. It only takes pictures when you pick an image to wait for or run the auto test.
+The panel does not keep capturing your windows. It only takes pictures when you pick an image to wait for, run the auto test, or use the AI agent.
 
 ## Appearance
 
@@ -179,9 +188,45 @@ On the Schedule page, choose a script, tick one or more windows, choose when, th
 - Windows are recognized by app and title, so they are found again after the app was reopened. Give each window a different name. If some are not open, the script runs in the others and the log says so.
 - A script used by a schedule cannot be deleted until the schedule is.
 
+## AI agent
+
+Use your own AI account to let an AI look at the screen and operate your windows.
+
+1. On the AI agent page, choose a service under **Connect an AI**, follow the steps shown there, then click **Test**.
+2. Write what you want done, tick the windows and click **Let the AI do it**.
+3. Every step is listed with what the AI thought and did. When it is finished, **Save as a script** keeps the actions so you can replay or schedule them without the AI.
+
+| Service | With a subscription | With an API key |
+|---|---|---|
+| Claude | Yes, through the official Claude Code. Needs a paid plan | Yes |
+| ChatGPT | Yes, through the official Codex CLI | Yes |
+| Gemini | No. Google does not let other programs use a subscription | Yes |
+
+- **Subscription:** this tool runs the official program that you installed and signed in to yourself, and uses your plan's allowance. It never sees your password or reads your sign-in.
+- **API key:** billed by use, separately from a subscription. The key is kept in the macOS Keychain, never in a file, and is never sent back to the panel.
+- The subscription route is for your own use. To offer this tool to other people, use API keys and check each company's terms first.
+
+With several windows, **Each window on its own** gives every window its own AI and uses several times the allowance. **Follow the first window** uses it once, but all windows must show the same screen.
+
+**Memory**
+
+- Your answers to the AI are kept under **What the AI knows** and go along with every task in the same app, so the same thing is not asked again. You can add notes yourself, or remove them with ✕.
+- Earlier tasks in the same window and how they ended go along too, until the program is closed.
+- A yes to spending, deleting or messaging counts once. To let it happen every time, say so in your answer. Paying real money is asked about every time.
+- Answers about passwords or codes are never kept.
+- Only the latest run is shown. Older ones are folded under **Earlier runs**.
+
+**Safety**
+
+- The AI only receives pictures of the chosen windows and can only answer with taps, drags, scrolls, typing and waits inside them. It cannot run commands or read your files.
+- The AI is told to ask you before spending real money or valuable currency, deleting things or messaging other people, and never to type passwords. That is an instruction to the AI, not a guarantee. **If in doubt, turn on Ask me before every step, or try it with an account that does not matter first.**
+- It stops at the step limit, or after 6 looks in a row without any change on the screen. `Control + Option + X` stops it at any time.
+
+One look and one decision usually take several seconds, so it is not suited to real-time combat. It works best for menus: mail, rewards, cleaning up a bag. The AI cannot watch you do something and learn it. For fixed routines, record a script and set a delay between runs, or let the AI do it once and save it as a script, which is much faster and uses no allowance.
+
 ## When a window goes away
 
-Scripts and schedules keep going when a window is covered, moved away or closed in the middle of the work:
+Scripts, schedules and the AI keep going when a window is covered, moved away or closed in the middle of the work:
 
 | The window is | What happens |
 |---|---|
@@ -189,7 +234,7 @@ Scripts and schedules keep going when a window is covered, moved away or closed 
 | Minimized to the Dock, or hidden | The window is opened again and work goes on from the same step |
 | Closed | The current run ends. If more runs are left, the script waits up to 30 minutes. After you reopen a window with the same name, it gets at least 1 minute to load, then the next run starts |
 
-Sync does not open minimized windows by itself. Closing the panel's browser tab does not stop anything, but the program in the terminal has to stay open.
+The AI agent stops when its window is closed. Sync does not open minimized windows by itself. Closing the panel's browser tab does not stop anything, but the program in the terminal has to stay open.
 
 ## Language
 
@@ -199,7 +244,8 @@ Choose a language in Settings. To add one, copy `puppeteer/locales/en.json`, nam
 
 - In foreground mode, the tool checks before every click that the spot really belongs to the target window. If it is covered, nothing is clicked and the log says so.
 - Typing is not synced or recorded unless you turn it on in Settings. When on, what you type is saved in the script file, so turn it off before entering a password.
-- The panel only accepts connections from this computer. Nothing is sent to the internet.
+- The panel only accepts connections from this computer. Nothing is sent to the internet except what you let the AI agent see.
+- What you told the AI is stored in `ai-notes.json` in the same folder, and is only sent to the service you chose, along with a task.
 - Scripts are stored in `~/Library/Application Support/Puppeteer`, one JSON file each, and survive updates.
 
 ## When something does not work
@@ -226,5 +272,9 @@ Choose a language in Settings. To add one, copy `puppeteer/locales/en.json`, nam
 `python -m pytest tests` tests syncing, recording and replaying on a simulated desktop. It does not need macOS, but install `pytest` first.
 
 ## Licenses
+
+Copyright (c) 2026 Laineil
+
+Puppeteer is licensed under the [Apache License 2.0](LICENSE).
 
 The bundled fonts Noto Serif TC, Huninn and LXGW WenKai TC use the SIL Open Font License 1.1. See `puppeteer/assets/FONT-LICENSES.txt`.

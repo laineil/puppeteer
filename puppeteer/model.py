@@ -54,7 +54,7 @@ class Inset:
         return 0 <= rx < 1 and 0 <= ry < 1
 
 
-STEP_TYPES = ("gesture", "scroll", "key", "wait", "wait_image", "macro")
+STEP_TYPES = ("gesture", "scroll", "key", "wait", "wait_image", "macro", "text")
 MACRO_ID = r"[0-9a-f]{12}"
 MAX_EXPANDED = 20000
 
@@ -91,6 +91,10 @@ def clean_step(raw: dict) -> dict:
     elif t == "key":
         s.update(code=int(_num(raw.get("code"), 0, 255, 0)),
                  flags=int(_num(raw.get("flags"), 0, 2 ** 32, 0)))
+    elif t == "text":
+        s["text"] = "".join(c for c in str(raw.get("text") or "") if c.isprintable())[:300]
+        if not s["text"]:
+            raise ValueError(T("err.no_text"))
     elif t == "macro":
         if not re.fullmatch(MACRO_ID, str(raw.get("id") or "")):
             raise ValueError(T("err.part_id"))

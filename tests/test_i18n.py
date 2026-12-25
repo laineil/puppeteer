@@ -17,7 +17,7 @@ from puppeteer.model import MacroStore
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(i18n.__file__)))
 CJK = re.compile("[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]")
-ZH = CATALOG["zh-Hant"]
+ZH = CATALOG["zh-TW"]
 SOURCES = sorted(glob.glob(os.path.join(ROOT, "puppeteer", "*.py")))
 PANEL = open(os.path.join(ROOT, "puppeteer", "panel.html"), encoding="utf-8").read()
 
@@ -28,7 +28,7 @@ def forms(v):
 
 @pytest.mark.parametrize("lang", sorted(CATALOG))
 def test_every_language_is_complete(lang):
-    base = CATALOG["zh-Hant"]
+    base = CATALOG["zh-TW"]
     assert set(CATALOG[lang]) == set(base)
     for key, text in CATALOG[lang].items():
         want = set(re.findall(r"\{(\w+)\}", forms(base[key])[0]))
@@ -45,6 +45,7 @@ def used_keys():
     for f in SOURCES:
         keys |= set(re.findall(r"""["']((?:log|err|job|name|way|cap|detect|cli)\.[a-z_]+)["']""", open(f, encoding="utf-8").read()))
     keys |= {"ui." + k for k in re.findall(r'data-l[ap]?="(\w+)"', PANEL)}
+    keys |= {"ui.h_" + k for k in re.findall(r'data-h="(\w+)"', PANEL)}
     script = PANEL[PANEL.index("<script>"):]
     for call in re.findall(r"\bt\(([^(){}]*)", script):
         keys |= {"ui." + k for k in re.findall(r'"([a-z_]{2,})"', call) if "ui." + k in CATALOG["en"] or call.startswith('"')}
@@ -57,7 +58,7 @@ def test_all_used_texts_exist():
 
 def test_terminal_output_is_always_english():
     env = dict(os.environ, LANG="zh_TW.UTF-8", LC_ALL="zh_TW.UTF-8", PYTHONPATH=ROOT, PYTHONIOENCODING="utf-8")
-    p = subprocess.Popen([sys.executable, "-u", "-m", "puppeteer", "--demo", "--no-open", "--port", "8761", "--lang", "zh-Hant"], env=env,
+    p = subprocess.Popen([sys.executable, "-u", "-m", "puppeteer", "--demo", "--no-open", "--port", "8761", "--lang", "zh-TW"], env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     first = p.stdout.readline().decode() + p.stdout.readline().decode()
     p.send_signal(signal.SIGINT)
@@ -76,7 +77,7 @@ def test_code_and_comments_are_in_english():
 def test_nested_messages_and_plurals():
     m = T("job.failed", where=T("job.where_in", step=2, where=T("job.part", name="Mail")), err=T("err.window_gone"))
     where = ZH["job.where_in"].format(step=2, where=ZH["job.part"].format(name="Mail"))
-    assert m.to("zh-Hant") == ZH["job.failed"].format(where=where, err=ZH["err.window_gone"])
+    assert m.to("zh-TW") == ZH["job.failed"].format(where=where, err=ZH["err.window_gone"])
     assert m.to("en").startswith("Step 2 (“Mail”): The window was closed")
     assert T("log.sync_on", n=1).to("en") == "Sync on, 1 window following"
     assert T("log.sync_on", n=3).to("en") == "Sync on, 3 windows following"
@@ -86,15 +87,15 @@ def test_nested_messages_and_plurals():
 
 
 @pytest.mark.parametrize("wanted,lang", [
-    ("zh-TW,zh;q=0.9,en;q=0.8", "zh-Hant"), ("zh-Hant-TW", "zh-Hant"), ("en-US,en;q=0.9", "en"),
-    ("zh_TW.UTF-8", "zh-Hant"), ("fr-FR,zh-TW;q=0.5", "zh-Hant"), ("fr-FR", "en"), ("", "en"), ("C.UTF-8", "en")])
+    ("zh-TW,zh;q=0.9,en;q=0.8", "zh-TW"), ("zh-Hant-TW", "zh-TW"), ("en-US,en;q=0.9", "en"),
+    ("zh_TW.UTF-8", "zh-TW"), ("fr-FR,zh-TW;q=0.5", "zh-TW"), ("fr-FR", "en"), ("", "en"), ("C.UTF-8", "en")])
 def test_language_is_matched(wanted, lang):
     assert match(wanted) == lang
 
 
 def test_switching_retranslates_old_log_and_is_remembered(tmp_path):
     e = Engine(FakeBackend(2), MacroStore(str(tmp_path)))
-    e.set_opts({"lang": "zh-Hant"})
+    e.set_opts({"lang": "zh-TW"})
     e.select(101, [102])
     e.set_sync(True)
     assert e.state()["log"][-1]["text"] == ZH["log.sync_on"].format(n=1)
@@ -108,12 +109,30 @@ def test_switching_retranslates_old_log_and_is_remembered(tmp_path):
 
 
 def test_both_readmes_are_in_step():
-    text = {f: open(os.path.join(ROOT, f), encoding="utf-8").read() for f in ("README.md", "README.zh-Hant.md")}
+    text = {f: open(os.path.join(ROOT, f), encoding="utf-8").read() for f in ("README.md", "README.zh-TW.md")}
     english, chinese = text.values()
-    assert "README.zh-Hant.md" in english and "README.md" in chinese
-    assert CJK.findall(re.sub(r'(<a href="README.zh-Hant.md">).*?</a>', "", english)) == []
+    assert "README.zh-TW.md" in english and "README.md" in chinese
+    assert CJK.findall(re.sub(r'(<a href="README.zh-TW.md">).*?</a>', "", english)) == []
     outline = [len(re.findall(r"^#{2} ", body, re.M)) for body in (english, chinese)]
     assert abs(outline[0] - outline[1]) <= 3, outline
     for body in (english, chinese):
         links = re.findall(r'(?:src|href)="([^"]+)"', body)
         assert len(links) > 15 and all(os.path.isfile(os.path.join(ROOT, f)) for f in links)
+
+
+def test_language_saved_by_an_older_version_is_kept(tmp_path):
+    e = Engine(FakeBackend(1), MacroStore(str(tmp_path)))
+    with open(e._opts_path, "w", encoding="utf-8") as f:
+        json.dump({"lang": "zh-Hant"}, f)
+    e = Engine(FakeBackend(1), MacroStore(str(tmp_path)))
+    assert e.lang == "zh-TW"
+
+
+def test_leftover_file_of_an_older_version_is_ignored(tmp_path):
+    import shutil
+    shutil.copytree(os.path.join(ROOT, "puppeteer"), tmp_path / "puppeteer")
+    folder = tmp_path / "puppeteer" / "locales"
+    shutil.copy(folder / "zh-TW.json", folder / "zh-Hant.json")
+    out = subprocess.run([sys.executable, "-c", "from puppeteer.i18n import LANGS; print(sorted(LANGS))"], cwd=tmp_path, capture_output=True,
+                         env=dict(os.environ, PYTHONPATH=str(tmp_path)))
+    assert out.stdout.decode().strip() == "['en', 'zh-TW']", out.stderr

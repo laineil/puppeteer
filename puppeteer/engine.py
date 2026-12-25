@@ -10,7 +10,8 @@ from collections import deque
 from typing import Dict, List, Optional
 
 from . import vision
-from .i18n import CATALOG, LANGS, T, localize, reason, system_language
+from .agent import Agent
+from .i18n import CATALOG, LANGS, T, localize, match, reason, system_language
 from .model import DAY, Inset, MacroStore, Win
 from .schedule import MAX_STAGGER, Scheduler
 from .native import RECIPES
@@ -92,6 +93,7 @@ class Engine:
         threading.Thread(target=self._fg_worker, daemon=True).start()
         threading.Thread(target=self._keep_ready, daemon=True).start()
         self.sched = Scheduler(self)
+        self.agent = Agent(self)
         self.sched.awake()
 
     # ---------- helpers ----------
@@ -434,6 +436,16 @@ class Engine:
             post(win, step["code"], True, step["flags"])
             time.sleep(0.03)
             post(win, step["code"], False, step["flags"])
+        elif kind == "text":
+            if fg and self.windows()[0].id != win.id:
+                raise Blocked(T("err.not_front"))
+            if not fg:
+                self.b.prepare([win])
+            for ch in step["text"]:
+                if stop.is_set():
+                    raise Stopped()
+                self.b.type_char(win, ch, fg)
+                time.sleep(0.02)
 
     @staticmethod
     def _until(when: float, stop: threading.Event) -> None:
@@ -484,6 +496,8 @@ class Engine:
                 self.opts["mode"] = new["mode"]
             if new.get("recipe") in RECIPES:
                 self.opts["recipe"] = self.b.recipe = new["recipe"]
+            if new.get("lang") and new["lang"] not in LANGS:
+                new = dict(new, lang=match(new["lang"]))        # up to 1.0.1 Chinese was called zh-Hant
             if new.get("lang") in LANGS:
                 self.opts["lang"] = self.store.lang = new["lang"]
             for k, allowed in (("theme", THEMES), ("font", FONTS), ("scale", SCALES)):
@@ -985,7 +999,7 @@ class Engine:
                 "last_recorded": self.last_recorded, "last_named": self.last_named,
                 "record_name": self.record_name, "record_folder": self.record_folder, "folders": folders, "detect": self.detecting,
                 "jobs": [{k: v for k, v in j.items() if k not in ("stop", "others")} for j in self.jobs.values()],
-                "macros": macros, "schedules": schedules, "now": time.time(), "log": list(self.log)[-60:],
+                "macros": macros, "schedules": schedules, "agent": self.agent.state(), "now": time.time(), "log": list(self.log)[-60:],
                 "perms": self.b.permissions(), "demo": getattr(self.b, "demo", False),
             }
         return localize(data, self.lang)
