@@ -1,0 +1,190 @@
+"""Local control panel.
+
+Listens on 127.0.0.1 only and checks the Host header and a token, so other sites cannot drive it
+through the browser.
+"""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from . import __version__
+from .engine import Blocked, Engine
+from .i18n import CATALOG, FALLBACK, LANGS, T, localize, match, reason
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MAX_BODY = 20 * 1024 * 1024
+TYPES = {".woff2": "font/woff2", ".jpg": "image/jpeg", ".webp": "image/webp", ".png": "image/png"}
+ASSETS = {f for f in os.listdir(os.path.join(HERE, "assets")) if os.path.splitext(f)[1] in TYPES}
+
+
+def texts(lang: str) -> dict:
+    """Texts for the panel. Missing translations fall back to English, never to blanks."""
+    return {k: v for k, v in dict(CATALOG[FALLBACK], **CATALOG[lang]).items() if k.startswith("ui.")}
+
+
+def said(e: Exception):
+    """Only show our own explanations; built-in Python errors mean nothing to users."""
+    return e.args[0] if e.args and isinstance(e.args[0], T) else T("err.bad_request")
+
+
+def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
+    token = secrets.token_urlsafe(24)
+
+    def api(path: str, d: dict):
+        e = engine
+        if path == "select":
+            e.select(d.get("master"), [int(x) for x in d.get("followers", [])])
+        elif path == "opts":
+            e.set_opts(d)
+        elif path == "lang":
+            if d["lang"] not in LANGS:
+                raise ValueError(T("err.bad_request"))
+            e.set_opts({"lang": d["lang"]})
+            return {"text": texts(d["lang"])}
+        elif path == "sync":
+            e.set_sync(bool(d["on"]))
+        elif path == "arrange":
+            e.arrange(int(d.get("cols") or 0))
+        elif path == "dock":
+            e.dock()
+        elif path == "fullspeed":
+            e.full_speed(bool(d["on"]))
+        elif path == "texts":                           # returns texts only, changes nothing
+            return {"text": texts(d["lang"] if d.get("lang") in LANGS else FALLBACK)}
+        elif path == "record/start":
+            e.start_recording()
+        elif path == "record/stop":
+            return e.stop_recording(str(d.get("name") or ""))
+        elif path == "record/name":
+            e.record_name = str(d.get("name") or "")[:60]
+        elif path == "macro/get":
+            return e.store.get(d["id"])
+        elif path == "macro/save":
+            return e.store.save(d["macro"])
+        elif path == "macro/move":
+            e.store.move(d["id"], str(d.get("folder") or ""))
+        elif path == "folder/add":
+            return {"name": e.store.add_folder(d.get("name"))}
+        elif path == "folder/rename":
+            return {"name": e.store.rename_folder(str(d["old"]), d.get("name"))}
+        elif path == "folder/delete":
+            return {"n": e.store.delete_folder(str(d["name"]))}
+        elif path == "record/folder":
+            e.record_folder = str(d.get("folder") or "")
+        elif path == "macro/import":
+            return e.store.import_(d["macro"])
+        elif path == "macro/export":
+            return e.store.export(d["id"])
+        elif path == "macro/delete":
+            if e.sched.uses(d["id"]):
+                raise ValueError(T("err.in_schedule"))
+            e.store.delete(d["id"])
+        elif path == "play":
+            e.play(d["id"], [int(x) for x in d["targets"]], d.get("repeat", 1),
+                   d.get("speed", 1), d.get("stagger", 0))
+        elif path == "schedule/save":
+            return e.sched.save(d["schedule"])
+        elif path == "schedule/switch":
+            return e.sched.switch(d["id"], bool(d["on"]))
+        elif path == "schedule/run":
+            e.sched.run_now(d["id"])
+        elif path == "schedule/delete":
+            e.sched.delete(d["id"])
+        elif path == "stop":
+            e.stop_job(int(d["win"]))
+        elif path == "stopall":
+            e.stop_all()
+        elif path == "detect":
+            e.detect(int(d["win"]), float(d["x"]), float(d["y"]))
+        elif path == "waitimage":
+            return e.make_wait_image(int(d["win"]), [float(v) for v in d["box"]])
+        elif path == "permissions":
+            e.b.request_permissions()
+        else:
+            raise KeyError(T("err.no_action"))
+        return {"ok": True}
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "Puppeteer"
+
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", cache)
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, code: int, obj) -> None:
+            self._send(code, json.dumps(localize(obj, engine.lang), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+        def _host_ok(self) -> bool:
+            p = self.server.server_address[1]
+            return self.headers.get("Host") in ("127.0.0.1:%d" % p, "localhost:%d" % p)
+
+        def _token_ok(self) -> bool:
+            return secrets.compare_digest(self.headers.get("X-Token") or "", token)
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            if not self._host_ok():
+                return self._json(403, {"error": T("err.refused")})
+            if u.path == "/":
+                if not engine.opts["lang"]:             # follow the browser until a language is chosen
+                    engine.set_opts({"lang": match(self.headers.get("Accept-Language") or "")}, save=False)
+                start = json.dumps({"lang": engine.lang, "langs": LANGS, "text": texts(engine.lang)},
+                                   ensure_ascii=False).replace("</", "<\\/")
+                with open(os.path.join(HERE, "panel.html"), encoding="utf-8") as f:
+                    html = f.read()
+                for name, value in (("TOKEN", token), ("VERSION", __version__), ("LANG", engine.lang),
+                                    ("THEME", engine.opts["theme"]),
+                                    ("FONT", engine.opts["font"]), ("SCALE", engine.opts["scale"]), ("I18N", start)):
+                    html = html.replace("__%s__" % name, value)
+                return self._send(200, html.encode(), "text/html; charset=utf-8")
+            if u.path.startswith("/assets/"):           # fonts and artwork: fixed content, no token needed
+                name = u.path[len("/assets/"):]
+                if name not in ASSETS:
+                    return self._json(404, {"error": T("err.not_found")})
+                with open(os.path.join(HERE, "assets", name), "rb") as f:
+                    return self._send(200, f.read(), TYPES[os.path.splitext(name)[1]], "max-age=604800")
+            if not self._token_ok():
+                return self._json(403, {"error": T("err.expired")})
+            try:
+                q = parse_qs(u.query)
+                if u.path == "/api/state":
+                    return self._json(200, engine.state())
+                if u.path == "/api/shot":
+                    wid = int(q["win"][0])
+                    return self._send(200, engine.shot(wid), "image/png")
+                self._json(404, {"error": T("err.not_found")})
+            except (Blocked, ValueError, KeyError) as e:
+                self._json(400, {"error": said(e)})
+
+        def do_POST(self):
+            if not self._host_ok() or not self._token_ok():
+                return self._json(403, {"error": T("err.expired")})
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > MAX_BODY:
+                    return self._json(413, {"error": T("err.too_big")})
+                d = json.loads(self.rfile.read(n) or b"{}")
+                if not self.path.startswith("/api/"):
+                    return self._json(404, {"error": T("err.not_found")})
+                self._json(200, api(self.path[5:], d))
+            except (Blocked, ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+                self._json(400, {"error": said(e)})
+            except Exception as e:
+                self._json(500, {"error": T("err.failed", err=reason(e))})
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.daemon_threads = True
+    srv.token = token
+    return srv

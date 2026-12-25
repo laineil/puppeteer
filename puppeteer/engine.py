@@ -1,0 +1,890 @@
+"""Sync, record and replay. Nothing here calls macOS directly; it all goes through the backend, so the tests can run every path."""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import threading
+import time
+from collections import deque
+from typing import Dict, List, Optional
+
+from . import vision
+from .i18n import CATALOG, LANGS, T, localize, reason, system_language
+from .model import Inset, MacroStore, Win
+from .schedule import Scheduler
+from .native import RECIPES
+
+GAP = 0.012             # pause between arriving at a spot and pressing
+MIN_HOLD = 0.05         # shortest press; some games miss anything quicker
+HOTKEY_FLAGS = 0x40000 | 0x80000          # control + option
+HOTKEYS = {1: "sync", 15: "record", 7: "stop"}   # S, R, X
+
+
+FONTS = ("standard", "round", "kai", "serif")           # panel fonts, files live in assets
+SCALES = ("small", "normal", "large", "huge")
+THEMES = ("auto", "light", "dark", "dusk")              # auto follows the system appearance
+
+
+class Blocked(Exception):
+    """The target window is covered by another window, or has been closed."""
+
+
+class Stopped(Exception):
+    pass
+
+
+class Engine:
+    def __init__(self, backend, store: MacroStore):
+        self.b = backend
+        self.store = store
+        self.lock = threading.RLock()
+        self.master: Optional[int] = None
+        self.followers: List[int] = []
+        self.sync = False
+        self.opts = {"mode": "background", "recipe": RECIPES[0], "keyboard": False,
+                     "top": 28, "right": 0, "tested": False, "steps": False, "awake": False, "lang": "",
+                     "theme": THEMES[0], "font": FONTS[0], "scale": SCALES[1]}
+        self.sched: Optional[Scheduler] = None
+        self._system_lang = store.lang = system_language()
+        self._opts_path = os.path.join(store.folder, "settings.json")
+        self._load_opts()
+        self.detecting: Optional[dict] = None
+        self._missed = 0.0
+        self._snap = (-9.0, [])
+        self._snap_lock = threading.Lock()
+        self._post_lock = threading.Lock()
+        self._hover = (-9.0, 0.0, 0.0)
+        self._lat = deque(maxlen=50)
+        self._sent = 0
+        self._hits = deque(maxlen=30)
+        self._hit_n = 0
+        self.recording: Optional[dict] = None
+        self.last_recorded: Optional[str] = None
+        self.last_named = False
+        self.record_folder = ""         # folder that new recordings go into
+        self.record_name = ""           # name chosen up front, also used when the hotkey stops a recording
+        self.jobs: Dict[int, dict] = {}
+        self.shots: Dict[int, object] = {}
+        self.log = deque(maxlen=200)
+        self._log_n = 0
+        self._gesture: Optional[dict] = None
+        self._events: "queue.Queue" = queue.Queue()
+        self._fg_queue: "queue.Queue" = queue.Queue()
+        self._fg_lock = threading.Lock()
+        self._fg_epoch = 0
+        self._pump_thread = threading.Thread(target=self._pump, daemon=True)
+        self._pump_thread.start()
+        threading.Thread(target=self._fg_worker, daemon=True).start()
+        threading.Thread(target=self._keep_ready, daemon=True).start()
+        self.sched = Scheduler(self)
+        self.sched.awake()
+
+    # ---------- helpers ----------
+    @property
+    def lang(self) -> str:
+        return self.opts["lang"] or self._system_lang
+
+    def _load_opts(self) -> None:
+        try:
+            with open(self._opts_path, encoding="utf-8") as f:
+                self.set_opts({k: v for k, v in json.load(f).items() if k != "keyboard"}, save=False)
+        except (OSError, ValueError, AttributeError):
+            pass
+        self.b.recipe = self.opts["recipe"]
+
+    @property
+    def inset(self) -> Inset:
+        return Inset(self.opts["top"], self.opts["right"])
+
+    def say(self, text: str, level: str = "info") -> None:
+        with self.lock:
+            self._log_n += 1
+            self.log.append({"n": self._log_n, "t": time.time(), "level": level, "text": text})
+
+    def windows(self) -> List[Win]:
+        wins = self.b.list_windows()
+        self._snap = (time.monotonic(), wins)
+        return wins
+
+    def recent(self, age: float = 0.3) -> List[Win]:
+        """Recently fetched window list. A fresh lookup takes several milliseconds, too long to wait for during a click."""
+        t, wins = self._snap
+        if time.monotonic() - t <= age:
+            return wins
+        with self._snap_lock:                           # one lookup even when several scripts ask at once
+            t, wins = self._snap
+            return wins if time.monotonic() - t <= age else self.windows()
+
+    def _keep_ready(self) -> None:
+        """Prepare in the background while syncing: refresh window positions, wake the followers and
+        move their cursors ahead, so that a real press only has to send the click."""
+        n = 0
+        while True:
+            if not (self.sync or self.recording):
+                time.sleep(0.1)
+                continue
+            try:
+                if n % 4 == 0:
+                    self.windows()
+                n += 1
+                if self._live():
+                    self._follow_cursor()
+            except Exception as e:
+                self.say(T("log.prepare_failed", err=reason(e)), "error")
+                time.sleep(1)
+            time.sleep(0.03)
+
+    def _follow_cursor(self) -> None:
+        x, y = self.b.cursor()
+        top = next((w for w in self.recent() if w.contains(x, y)), None)
+        if not top or top.id != self.master or not self.inset.inside(top, x, y):
+            return
+        targets = self._targets()
+        self.b.prepare(targets, 0.8)
+        t, hx, hy = self._hover
+        if (x, y) == (hx, hy) and time.monotonic() - t < 0.4:
+            return
+        rx, ry = self.inset.to_rel(top, x, y)
+        with self._post_lock:
+            if self._gesture:                           # no extra moves while the button is held
+                return
+            for w in targets:
+                self.b.post_mouse(w, "move", *self.inset.to_abs(w, rx, ry), 0)
+            self._hover = (time.monotonic(), x, y)
+
+    def win(self, wid: int, age: float = 0) -> Win:
+        for w in (self.recent(age) if age else self.windows()):
+            if w.id == wid:
+                return w
+        raise Blocked(T("err.window_gone"))
+
+    def label(self, wid: int) -> str:
+        for w in self.windows():
+            if w.id == wid:
+                return w.title or "%s #%d" % (w.app, w.id)
+        return T("name.window", id=wid)
+
+    def _hit(self, win: Win, rx: float, ry: float, ids: List[int]) -> None:
+        """Remember where a click landed, as fractions of the whole window, so the panel can mark it."""
+        x, y = self.inset.to_abs(win, rx, ry)
+        self._hit_n += 1
+        self._hits.append({"n": self._hit_n, "w": ids, "x": round((x - win.x) / win.w, 4),
+                           "y": round((y - win.y) / win.h, 4)})
+
+    # ---------- user input ----------
+    def feed(self, ev: dict) -> None:
+        """Called by the backend for user input. Only queues, so system input is never slowed down."""
+        self._events.put(ev)
+
+    def _pump(self) -> None:
+        while True:
+            ev = self._events.get()
+            try:
+                self._handle(ev)
+            except Blocked as e:
+                self.say(reason(e), "warn")
+            except Exception as e:                      # one bad event must not stop the listener
+                self.say(T("log.input_failed", err=reason(e)), "error")
+            finally:
+                self._events.task_done()
+
+    def _handle(self, ev: dict) -> None:
+        kind = ev["kind"]
+        if kind == "key":
+            if (ev["flags"] & HOTKEY_FLAGS) == HOTKEY_FLAGS:
+                if ev["down"] and not ev.get("repeat"):
+                    self._hotkey(HOTKEYS.get(ev["code"]))
+                return
+        if not (self.sync or self.recording):
+            self._release()
+            return
+        if kind == "down":
+            self._begin(ev)
+        elif kind == "drag":
+            self._move(ev)
+        elif kind == "up":
+            self._end(ev)
+        elif kind == "scroll":
+            self._scroll(ev)
+        elif kind == "key" and self.opts["keyboard"]:
+            self._key(ev)
+
+    def _release(self) -> None:
+        """Release the button in the followers if sync is turned off mid-press."""
+        g, self._gesture = self._gesture, None
+        if g:
+            for t in g["live"]:
+                self.b.post_mouse(t, "up", *self.inset.to_abs(t, *g["points"][-1][1:]), g["button"])
+
+    def _hotkey(self, name: Optional[str]) -> None:
+        if name == "stop":
+            self.stop_all()
+        elif name == "sync":
+            try:
+                self.set_sync(not self.sync)
+            except ValueError as e:
+                self.say(reason(e), "warn")
+        elif name == "record":
+            try:
+                self.stop_recording() if self.recording else self.start_recording()
+            except ValueError as e:
+                self.say(reason(e), "warn")
+
+    def _master_hit(self, x: float, y: float) -> Optional[Win]:
+        """Counts only if the click is really on the main window's app area, not on its title bar or on a window covering it."""
+        for w in self.recent():                         # front to back
+            if w.contains(x, y):
+                if w.id != self.master:
+                    if w.id in self.followers or self.recording:
+                        self._explain(T("log.not_master", name=w.title or w.app))
+                    return None
+                if not self.inset.inside(w, x, y):
+                    self._explain(T("log.on_edge"))
+                    return None
+                return w
+        return None
+
+    def _explain(self, text: str) -> None:
+        if time.monotonic() - self._missed > 3:
+            self._missed = time.monotonic()
+            self.say(text, "warn")
+
+    def _targets(self) -> List[Win]:
+        ids = set(self.followers) - {self.master}
+        return [w for w in self.recent() if w.id in ids]
+
+    def _live(self) -> bool:
+        return self.sync and self.opts["mode"] == "background"
+
+    def _begin(self, ev: dict) -> None:
+        self._gesture = None
+        w = self._master_hit(ev["x"], ev["y"])
+        if not w:
+            return
+        rx, ry = self.inset.to_rel(w, ev["x"], ev["y"])
+        g = {"win": w, "t0": ev["t"], "button": ev.get("button", 0),
+             "points": [[0.0, rx, ry]], "live": self._targets() if self._live() else [], "ms": 0}
+        at = [(t,) + self.inset.to_abs(t, rx, ry) for t in g["live"]]
+        with self._post_lock:
+            self._gesture = g
+            if not at:
+                return
+            cold = self.b.prepare(g["live"])
+            for t, x, y in at:
+                self.b.post_mouse(t, "move", x, y, g["button"])
+            if cold or time.monotonic() - self._hover[0] > 0.6:
+                time.sleep(GAP)                         # rare: the cursors have normally moved ahead already
+            for t, x, y in at:                          # send to every window back to back
+                self.b.post_mouse(t, "down", x, y, g["button"])
+        g["sent"] = time.monotonic()
+        g["ms"] = max(0.0, (g["sent"] - ev["t"]) * 1000)
+        self._lat.append(g["ms"])
+
+    def _move(self, ev: dict) -> None:
+        g = self._gesture
+        if not g:
+            return
+        dt = ev["t"] - g["t0"]
+        if dt - g["points"][-1][0] < 0.008:
+            return
+        rx, ry = self.inset.to_rel(g["win"], ev["x"], ev["y"])
+        g["points"].append([dt, rx, ry])
+        for t in g["live"]:
+            self.b.post_mouse(t, "drag", *self.inset.to_abs(t, rx, ry), g["button"])
+
+    def _end(self, ev: dict) -> None:
+        g, self._gesture = self._gesture, None
+        if not g:
+            return
+        rx, ry = self.inset.to_rel(g["win"], ev["x"], ev["y"])
+        g["points"].append([max(ev["t"] - g["t0"], g["points"][-1][0]), rx, ry])
+        if g["live"]:
+            held = time.monotonic() - g["sent"]
+            if held < MIN_HOLD:
+                time.sleep(MIN_HOLD - held)
+        for t in g["live"]:
+            self.b.post_mouse(t, "up", *self.inset.to_abs(t, rx, ry), g["button"])
+        step = {"type": "gesture", "points": self._thin(g["points"]), "button": g["button"]}
+        ids = [w.id for w in g["live"]]
+        if self.sync and self.opts["mode"] == "foreground":
+            ids = [w.id for w in self._targets()]
+            self._fg_queue.put((self._fg_epoch, step, ids, g["win"].id))
+        if self.sync:
+            self._sent += 1
+            self._hit(g["win"], *step["points"][0][1:], ids + [g["win"].id])
+            self.say(T("log.sent_ms" if g["live"] else "log.sent", x=int(step["points"][0][1] * 100),
+                       y=int(step["points"][0][2] * 100), n=len(ids), ms=round(g["ms"])))
+        self._record(step, g["t0"], ev["t"])
+
+    @staticmethod
+    def _thin(points: List[list]) -> List[list]:
+        """Treat a press that barely moved as a plain tap, which keeps scripts clean."""
+        x0, y0 = points[0][1:]
+        if all(abs(p[1] - x0) < .006 and abs(p[2] - y0) < .006 for p in points):
+            return [points[0], [points[-1][0], x0, y0]]
+        return points
+
+    def _scroll(self, ev: dict) -> None:
+        w = self._master_hit(ev["x"], ev["y"])
+        if not w:
+            return
+        rx, ry = self.inset.to_rel(w, ev["x"], ev["y"])
+        step = {"type": "scroll", "x": rx, "y": ry, "dx": ev["dx"], "dy": ev["dy"]}
+        if self._live():
+            self.b.prepare(self._targets())
+            for t in self._targets():
+                self.b.post_scroll(t, *self.inset.to_abs(t, rx, ry), ev["dx"], ev["dy"])
+        elif self.sync:
+            self._fg_queue.put((self._fg_epoch, step, [t.id for t in self._targets()], w.id))
+        self._record(step, ev["t"], ev["t"])
+
+    def _key(self, ev: dict) -> None:
+        # Needs fresh data: right after a window switch, stale data would send keys to the wrong place
+        wins = self.windows()
+        if not wins or wins[0].id != self.master:       # only keys typed into the main window
+            return
+        if self._live():
+            for t in self._targets():
+                self.b.post_key(t, ev["code"], ev["down"], ev["flags"])
+        if not ev["down"]:
+            return
+        step = {"type": "key", "code": ev["code"], "flags": ev["flags"]}
+        if self.sync and self.opts["mode"] == "foreground":
+            self._fg_queue.put((self._fg_epoch, step, [t.id for t in self._targets()], self.master))
+        self._record(step, ev["t"], ev["t"])
+
+    # ---------- delivery ----------
+    def _perform(self, wid: int, step: dict, mode: str, stop: threading.Event,
+                 speed: float = 1.0, at: Optional[float] = None) -> None:
+        if mode == "foreground":
+            with self._fg_lock:
+                if stop.is_set():
+                    raise Stopped()
+                win = self.win(wid)
+                self.b.focus(win)
+                self._send(win, step, True, stop, speed)
+        else:
+            self._send(self.win(wid, 0.25), step, False, stop, speed, at)
+
+    def _require_top(self, win: Win, x: float, y: float) -> None:
+        for w in self.windows():
+            if w.contains(x, y):
+                if w.id == win.id:
+                    return
+                raise Blocked(T("err.blocked", name=w.title or w.app))
+        raise Blocked(T("err.off_window"))
+
+    def _send(self, win: Win, step: dict, fg: bool, stop: threading.Event, speed: float,
+              at: Optional[float] = None) -> None:
+        kind = step["type"]
+        if kind == "gesture":
+            pts, btn = step["points"], step.get("button", 0)
+            x, y = self.inset.to_abs(win, pts[0][1], pts[0][2])
+            post = self.b.hid_mouse if fg else self.b.post_mouse
+            if fg:
+                self._require_top(win, x, y)
+            else:
+                self.b.prepare([win])
+                post(win, "move", x, y, btn)
+                self._until(max(at or 0, time.monotonic() + GAP), stop)
+            post(win, "down", x, y, btn)
+            self._hit(win, pts[0][1], pts[0][2], [win.id])
+            t0 = time.monotonic()
+            try:
+                for dt, rx, ry in pts[1:-1]:
+                    self._until(t0 + dt / speed, stop)
+                    x, y = self.inset.to_abs(win, rx, ry)
+                    post(win, "drag", x, y, btn)
+                end = pts[-1]
+                self._until(t0 + max(end[0] / speed, MIN_HOLD), stop)
+                x, y = self.inset.to_abs(win, end[1], end[2])
+            finally:
+                post(win, "up", x, y, btn)              # always release, even when stopped midway
+        elif kind == "scroll":
+            x, y = self.inset.to_abs(win, step["x"], step["y"])
+            if fg:
+                self._require_top(win, x, y)
+                self.b.hid_scroll(win, x, y, step["dx"], step["dy"])
+            else:
+                self.b.prepare([win])
+                self._until(at or 0, stop)
+                self.b.post_scroll(win, x, y, step["dx"], step["dy"])
+        elif kind == "key":
+            post = self.b.hid_key if fg else self.b.post_key
+            if fg and self.windows()[0].id != win.id:
+                raise Blocked(T("err.not_front"))
+            post(win, step["code"], True, step["flags"])
+            time.sleep(0.03)
+            post(win, step["code"], False, step["flags"])
+
+    @staticmethod
+    def _until(when: float, stop: threading.Event) -> None:
+        left = when - time.monotonic()
+        if left > 0 and stop.wait(left):
+            raise Stopped()
+        if stop.is_set():
+            raise Stopped()
+
+    def _fg_worker(self) -> None:
+        """Foreground sync: after the mouse is released, repeat the action in each window in turn, then return to the main one."""
+        never = threading.Event()
+        while True:
+            epoch, step, ids, master = self._fg_queue.get()
+            try:
+                if epoch != self._fg_epoch:
+                    continue
+                pos = self.b.cursor()
+                for wid in ids:
+                    if epoch != self._fg_epoch:
+                        break
+                    try:
+                        self._perform(wid, step, "foreground", never)
+                    except Blocked as e:
+                        self.say(T("log.pair", a=self.label(wid), b=reason(e)), "warn")
+                try:
+                    self.b.focus(self.win(master))
+                except Blocked:
+                    pass
+                self.b.move_cursor(*pos)
+            except Exception as e:
+                self.say(T("log.sync_failed", err=reason(e)), "error")
+            finally:
+                self._fg_queue.task_done()
+
+    # ---------- settings ----------
+    def select(self, master: Optional[int], followers: List[int]) -> None:
+        with self.lock:
+            self.master = master
+            self.followers = [f for f in followers if f != master]
+            if self.sync and (master is None or not self.followers):
+                self.sync = False
+                self.say(T("log.sync_none"), "warn")
+
+    def set_opts(self, new: dict, save: bool = True) -> None:
+        with self.lock:
+            if new.get("mode") in ("background", "foreground"):
+                self.opts["mode"] = new["mode"]
+            if new.get("recipe") in RECIPES:
+                self.opts["recipe"] = self.b.recipe = new["recipe"]
+            if new.get("lang") in LANGS:
+                self.opts["lang"] = self.store.lang = new["lang"]
+            for k, allowed in (("theme", THEMES), ("font", FONTS), ("scale", SCALES)):
+                if new.get(k) in allowed:
+                    self.opts[k] = new[k]
+            if "tested" in new:
+                self.opts["tested"] = bool(new["tested"])
+            if "steps" in new:                           # whether the script page shows every step
+                self.opts["steps"] = bool(new["steps"])
+            if "awake" in new:
+                self.opts["awake"] = bool(new["awake"])
+                if self.sched:
+                    self.sched.awake()
+            if "keyboard" in new:
+                self.opts["keyboard"] = bool(new["keyboard"])
+            for k, hi in (("top", 200), ("right", 400)):
+                if k in new:
+                    try:
+                        self.opts[k] = min(max(int(new[k]), 0), hi)
+                    except (TypeError, ValueError):
+                        raise ValueError(T("err.edge_number"))
+            if save:
+                with open(self._opts_path, "w", encoding="utf-8") as f:
+                    json.dump(self.opts, f, ensure_ascii=False)
+
+    def set_sync(self, on: bool) -> None:
+        with self.lock:
+            if on and self.master is None:
+                raise ValueError(T("err.pick_main"))
+            if on and not self.followers:
+                raise ValueError(T("err.pick_follower"))
+            if on == self.sync:
+                return
+            self.sync = on
+            self._fg_epoch += 1
+        self.say(T("log.sync_on", n=len(self.followers)) if on else T("log.sync_off"))
+
+    # ---------- recording ----------
+    def start_recording(self) -> None:
+        with self.lock:
+            if self.master is None:
+                raise ValueError(T("err.rec_pick_main"))
+            if self.recording:
+                return
+            self.recording = {"steps": [], "last": None, "start": time.time()}
+        self.say(T("log.rec_start"))
+
+    def _record(self, step: dict, t0: float, t1: float) -> None:
+        with self.lock:
+            r = self.recording
+            if not r:
+                return
+            s = dict(step)
+            s["delay"] = 0 if r["last"] is None else max(0, t0 - r["last"])
+            prev = r["steps"][-1] if r["steps"] else None
+            if (s["type"] == "scroll" and prev and prev["type"] == "scroll"
+                    and s["delay"] < 0.12):             # merge continuous scrolling into one step
+                prev["dx"] += s["dx"]
+                prev["dy"] += s["dy"]
+            else:
+                r["steps"].append(s)
+            r["last"] = t1
+
+    def stop_recording(self, name: str = "") -> Optional[dict]:
+        if threading.current_thread() is not self._pump_thread:
+            self._events.join()                         # finish the input received so far
+        with self.lock:
+            r, self.recording = self.recording, None
+        if not r:
+            return None
+        if not r["steps"]:
+            self.say(T("log.rec_empty"), "warn")
+            return None
+        name = (name or self.record_name).strip()
+        auto = T("name.recording", time=time.strftime("%m-%d %H%M%S")).to(self.lang)
+        m = self.store.save({"name": name or auto, "folder": self.record_folder, "steps": r["steps"]})
+        self.record_name, self.last_named = "", bool(name)
+        self.last_recorded = m["id"]
+        self.say(T("log.saved", name=m["name"], n=len(m["steps"])))
+        return m
+
+    # ---------- playback ----------
+    def play(self, macro_id: str, targets: List[int], repeat: int = 1, speed: float = 1.0,
+             stagger: float = 0.0) -> None:
+        macro = self.store.get(macro_id)
+        flat = self.store.expand(macro_id)
+        if not any(f["s"]["type"] != "wait" for f in flat) and not macro["steps"]:
+            raise ValueError(T("err.empty_script"))
+        if not targets:
+            raise ValueError(T("err.pick_target"))
+        if self.recording:
+            raise ValueError(T("err.recording"))
+        repeat = min(max(int(repeat), 0), 100000)
+        speed = min(max(float(speed), 0.25), 4.0)
+        stagger = min(max(float(stagger), 0.0), 600.0)
+        with self.lock:
+            busy = [t for t in targets if self.jobs.get(t, {}).get("state") == "running"]
+            if busy:
+                raise ValueError(T("err.busy", name=self.label(busy[0])))
+            begin = time.monotonic() + 0.15             # one shared start time for all windows
+            for i, wid in enumerate(targets):
+                job = {"win": wid, "label": self.label(wid), "macro": macro["name"], "mid": macro_id,
+                       "where": "", "step": 0,
+                       "total": len(macro["steps"]), "round": 1, "repeat": repeat,
+                       "state": "running", "note": "", "stop": threading.Event()}
+                self.jobs[wid] = job
+                threading.Thread(target=self._run, daemon=True,
+                                 args=(job, flat, speed, begin + i * stagger, self.opts["mode"])).start()
+        self.say(T("log.playing", n=len(targets), name=macro["name"]))
+
+    def _run(self, job: dict, flat: List[dict], speed: float, clock: float, mode: str) -> None:
+        """Follow one shared timeline instead of waiting after each step, so windows never drift apart."""
+        stop = job["stop"]
+        try:
+            self._until(clock, stop)
+            n, restarts = 1, 0
+            while job["repeat"] == 0 or n <= job["repeat"]:
+                job["round"] = n
+                i = 0
+                while i < len(flat):
+                    s = flat[i]["s"]
+                    job["step"], job["where"] = flat[i]["top"] + 1, flat[i]["where"]
+                    clock += s["delay"] / speed
+                    if time.monotonic() - clock > 0.15:     # too far behind: resync the clock instead of rushing
+                        clock = time.monotonic()
+                    if s["type"] == "wait_image":
+                        self._until(clock, stop)
+                        r = self._wait_image(job, s, mode, stop)
+                        clock = time.monotonic()            # each window finds the image at its own time, so restart the clock here
+                        if r == "restart":
+                            restarts += 1
+                            if restarts > 20:
+                                raise Blocked(T("err.restarts"))
+                            i = flat[i]["start"]            # in a combined script, redo only this part
+                            continue
+                    elif s["type"] == "wait":
+                        self._until(clock, stop)
+                    else:
+                        self._until(clock - (0.05 if mode == "background" else 0), stop)
+                        self._perform(job["win"], s, mode, stop, speed, clock)
+                        if s["type"] == "gesture":
+                            clock += max(s["points"][-1][0] / speed, MIN_HOLD)
+                    i += 1
+                n += 1
+                clock += 0.05
+                self._until(clock, stop)
+            job["state"] = "done"
+            job["note"] = T("job.done")
+            self.say(T("log.finished", win=job["label"], name=job["macro"]))
+        except Stopped:
+            job["state"], job["note"] = "stopped", T("job.stopped")
+        except Blocked as e:
+            job["state"], job["note"] = "failed", T("job.failed", where=self._where(job), err=reason(e))
+            self.say(T("log.pair", a=job["label"], b=job["note"]), "warn")
+        except Exception as e:
+            job["state"], job["note"] = "failed", T("job.crashed", where=self._where(job), err=reason(e))
+            self.say(T("log.pair", a=job["label"], b=job["note"]), "error")
+
+    @staticmethod
+    def _where(job: dict) -> str:
+        return T("job.where_in" if job["where"] else "job.where", step=job["step"], where=job["where"])
+
+    def _wait_image(self, job: dict, s: dict, mode: str, stop: threading.Event) -> str:
+        end = time.monotonic() + s["timeout"]
+        best = 0.0
+        job["note"] = T("job.waiting")
+        try:
+            while True:
+                win = self.win(job["win"])
+                img = self.b.frame(win)
+                score, fx, fy = vision.find(img, s["image"], *s["ref"])
+                best = max(best, score)
+                if score >= s["threshold"]:
+                    if s["then"] == "click":
+                        rx, ry = self.inset.to_rel(win, win.x + fx * win.w, win.y + fy * win.h)
+                        self._perform(win.id, {"type": "gesture", "button": 0,
+                                               "points": [[0, rx, ry], [.06, rx, ry]]}, mode, stop)
+                    return "found"
+                if time.monotonic() >= end:
+                    break
+                self._until(time.monotonic() + 0.6, stop)
+        finally:
+            job["note"] = ""
+        msg = T("err.wait_timeout", s=round(s["timeout"]), best=round(best * 100), need=round(s["threshold"] * 100))
+        if s["on_timeout"] == "stop":
+            raise Blocked(msg)
+        self.say(T("log.timeout_next", win=job["label"], where=self._where(job), msg=msg,
+                   next=T("log.do_" + s["on_timeout"])), "warn")
+        return s["on_timeout"]
+
+    def stop_job(self, wid: int) -> None:
+        j = self.jobs.get(wid)
+        if j:
+            j["stop"].set()
+
+    def stop_all(self) -> None:
+        with self.lock:
+            self.sync = False
+            self._fg_epoch += 1
+            for j in self.jobs.values():
+                j["stop"].set()
+        self.sched.cancel_waiting()
+        if self.recording:
+            threading.Thread(target=self.stop_recording, daemon=True).start()
+        self.say(T("log.stopped_all"))
+
+    # ---------- capture ----------
+    def shot(self, wid: int) -> bytes:
+        win = self.win(wid)
+        img = vision.fit(self.b.frame(win), win.w, win.h)
+        self.shots[wid] = img
+        return vision.encode(img)
+
+    def make_wait_image(self, wid: int, box: List[float]) -> dict:
+        img = self.shots.get(wid)
+        if img is None:
+            raise ValueError(T("err.shot_first"))
+        return {"type": "wait_image", "delay": 0, "image": vision.crop_template(img, *box),
+                "ref": [img.shape[1], img.shape[0]], "threshold": .88, "timeout": 30,
+                "then": "click", "on_timeout": "stop"}
+
+    def tap(self, wid: int, fx: float, fy: float, quiet: bool = False) -> None:
+        """Tap one window with the current delivery method, to check that the app reacts."""
+        win = self.win(wid)
+        x, y = win.x + fx * win.w, win.y + fy * win.h
+        if not self.inset.inside(win, x, y):
+            raise ValueError(T("err.tap_edge"))
+        rx, ry = self.inset.to_rel(win, x, y)
+        pos = self.b.cursor()
+        self._perform(wid, {"type": "gesture", "button": 0, "points": [[0, rx, ry], [.06, rx, ry]]},
+                      self.opts["mode"], threading.Event())
+        if self.opts["mode"] == "foreground":
+            self.b.move_cursor(*pos)
+        if not quiet:
+            self.say(T("log.tested_bg" if self.opts["mode"] == "background" else "log.tested_fg",
+                       win=self.label(wid)))
+
+    # ---------- find a delivery method that works ----------
+    def detect(self, wid: int, fx: float, fy: float) -> None:
+        win = self.win(wid)
+        if not self.inset.inside(win, win.x + fx * win.w, win.y + fy * win.h):
+            raise ValueError(T("err.tap_edge"))
+        if self.detecting and self.detecting["running"]:
+            raise ValueError(T("err.detecting"))
+        self.detecting = {"running": True, "text": T("detect.start")}
+        self.set_sync(False)
+        threading.Thread(target=self._detect, args=(wid, fx, fy), daemon=True).start()
+
+    def _look(self, wid: int):
+        win = self.win(wid)
+        img = vision.fit(self.b.frame(win), win.w, win.h)
+        return img[int(self.opts["top"]):]
+
+    def _detect(self, wid: int, fx: float, fy: float, pause: float = 1.4) -> None:
+        d = self.detecting
+        old = dict(self.opts)
+        found = None
+        try:
+            self.say(self.b.about())
+            a = self._look(wid)
+            time.sleep(pause)
+            ref = self._look(wid)
+            still = vision.change(a, ref)               # games are always animating, so measure the usual change first
+            for mode, recipe in [("background", r) for r in self.b.recipes] + [("foreground", None)]:
+                name = T("way." + (recipe or "fg"))
+                d["text"] = T("detect.trying", way=name)
+                self.opts["mode"] = mode
+                if recipe:
+                    self.opts["recipe"] = self.b.recipe = recipe
+                try:
+                    self.tap(wid, fx, fy, quiet=True)
+                except Blocked as e:
+                    self.say(T("log.pair", a=name, b=reason(e)), "warn")
+                    continue
+                time.sleep(pause)
+                now = self._look(wid)
+                diff = vision.change(ref, now)
+                ok = diff > still + 0.12
+                self.say(T("log.try_yes" if ok else "log.try_no", way=name,
+                           a=int(diff * 100), b=int(still * 100)))
+                if ok:                                  # stop at the first success, no extra taps
+                    found = name
+                    break
+                ref, still = now, max(still, diff)
+            if found:
+                self.set_opts({"tested": True})
+                d["text"] = T("detect.found", way=found)
+            else:
+                d["text"] = T("detect.none")
+            self.say(d["text"], "info" if found else "warn")
+        except Exception as e:
+            d["text"] = T("detect.failed", err=reason(e))
+            self.say(d["text"], "error")
+        finally:
+            if not found:
+                self.opts.update(mode=old["mode"], recipe=old["recipe"])
+                self.b.recipe = old["recipe"]
+            d["running"] = False
+
+    def arrange(self, cols: int = 0) -> None:
+        ids = ([self.master] if self.master else []) + self.followers
+        wins = {w.id: w for w in self.windows()}
+        wins = [wins[i] for i in ids if i in wins]
+        if len(wins) < 1:
+            raise ValueError(T("err.pick_windows"))
+        n = len(wins)
+        sx, sy, sw, sh = self.b.screen_area()
+        base = wins[0]
+        best = None
+        for c in ([cols] if cols else range(1, n + 1)):
+            c = min(max(int(c), 1), n)
+            rows = -(-n // c)
+            k = min(sw / c / base.w, sh / rows / base.h, 1.0)
+            if best is None or k > best[0]:
+                best = (k, c)
+        k, c = best
+        w, h = int(base.w * k), int(base.h * k)
+        failed = 0
+        for i, win in enumerate(wins):
+            ok = self.b.place(win, sx + (i % c) * w, sy + (i // c) * h, w, h)
+            failed += 0 if ok else 1
+        if failed:
+            self.say(T("log.place_failed", n=failed), "warn")
+        else:
+            self.say(T("log.placed", n=n, w=w, h=h))
+
+    # ---------- side by side: games and panel all visible, nothing covered ----------
+    PANEL_MIN, PANEL_MAX = 560, 980
+
+    def dock(self) -> None:
+        ids = ([self.master] if self.master else []) + self.followers
+        wins = self.windows()
+        games = [w for i in ids for w in wins if w.id == i]
+        if not games:
+            raise ValueError(T("err.pick_windows"))
+        names = {c["ui.title"] for c in CATALOG.values()}
+        panel = next((w for w in wins if w.id not in ids and any(n in w.title for n in names)), None)
+        if panel is None:
+            raise ValueError(T("err.no_panel"))
+        sx, sy, sw, sh = self.b.screen_area()
+        base = games[0]
+
+        def plan(room: float):
+            """Pick the number per row that keeps the windows largest within the given width."""
+            best = (0.0, 1)
+            for c in range(1, len(games) + 1):
+                rows = -(-len(games) // c)
+                best = max(best, (min(room / c / base.w, sh / rows / base.h, 1.0), -c))
+            return best[0], -best[1]
+
+        k, cols = plan(sw - self.PANEL_MIN)
+        width = min(max(sw - int(base.w * k) * cols, self.PANEL_MIN), self.PANEL_MAX)
+        if not self.b.place(panel, sx + sw - width, sy, width, sh):
+            raise ValueError(T("err.panel_stuck"))
+        time.sleep(0.25)
+        try:
+            real = self.win(panel.id)                   # browsers have a minimum width and may end up wider than asked
+        except Blocked:
+            real = panel
+        if real.w > width + 2:
+            k, cols = plan(sw - real.w)
+            self.b.place(real, sx + sw - real.w, sy, real.w, sh)
+        w, h = int(base.w * k), int(base.h * k)
+        failed = sum(not self.b.place(g, sx + (i % cols) * w, sy + (i // cols) * h, w, h)
+                     for i, g in enumerate(games))
+        if failed:
+            self.say(T("log.place_failed", n=failed), "warn")
+        else:
+            self.say(T("log.docked", n=len(games)))
+
+    def full_speed(self, on: Optional[bool] = None) -> Optional[bool]:
+        """Keep the chosen app at full speed when covered. The panel asks often, so the answer is cached."""
+        ids = set(self.followers) | {self.master}
+        pids = tuple(sorted({w.pid for w in self.recent(0.5) if w.id in ids}))
+        if on is not None or getattr(self, "_speed", (None, None))[0] != pids:
+            self._speed = (pids, self.b.full_speed(pids, on) if pids else None)
+            if on is not None:
+                self.say(T("log.speed_on" if on else "log.speed_off"))
+        return self._speed[1]
+
+    # ---------- state for the panel ----------
+    @staticmethod
+    def _covered(wins: List[Win], i: int) -> int:
+        """Percentage covered by windows in front. macOS may slow down an app that is almost fully covered."""
+        w, n, hit = wins[i], 10, 0
+        for a in range(n):
+            for c in range(n):
+                x, y = w.x + (a + .5) * w.w / n, w.y + (c + .5) * w.h / n
+                hit += any(f.contains(x, y) for f in wins[:i])
+        return round(hit * 100 / n / n)
+
+    def state(self) -> dict:
+        wins = self.recent(0.5)
+        macros = self.store.list()
+        folders = self.store.folders()
+        if self.record_folder not in folders:
+            self.record_folder = ""
+        lat = sorted(self._lat)
+        speed = self.full_speed()
+        used = set(self.followers) | {self.master}
+        schedules = self.sched.state(wins)
+        with self.lock:
+            data = {
+                "lang": self.lang, "sent": self._sent, "hits": list(self._hits), "full_speed": speed,
+                "windows": [{"id": w.id, "app": w.app, "title": w.title,
+                             "w": round(w.w), "h": round(w.h),
+                             "covered": self._covered(wins, i) if w.id in used else 0}
+                            for i, w in enumerate(wins)],
+                "latency": [round(lat[len(lat) // 2]), round(lat[-1])] if lat else None,
+                "master": self.master, "followers": self.followers, "sync": self.sync,
+                "opts": dict(self.opts),
+                "recording": None if not self.recording else
+                {"count": len(self.recording["steps"]), "start": self.recording["start"],
+                 "steps": self.recording["steps"][-24:]},
+                "last_recorded": self.last_recorded, "last_named": self.last_named,
+                "record_name": self.record_name, "record_folder": self.record_folder, "folders": folders, "detect": self.detecting,
+                "jobs": [{k: v for k, v in j.items() if k != "stop"} for j in self.jobs.values()],
+                "macros": macros, "schedules": schedules, "now": time.time(), "log": list(self.log)[-60:],
+                "perms": self.b.permissions(), "demo": getattr(self.b, "demo", False),
+            }
+        return localize(data, self.lang)
