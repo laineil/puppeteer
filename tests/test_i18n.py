@@ -3,13 +3,14 @@ import glob
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
 
 import pytest
 
-from puppeteer import i18n
+from puppeteer import __version__, i18n
 from puppeteer.engine import Engine
 from puppeteer.fake import FakeBackend
 from puppeteer.i18n import CATALOG, T, localize, match
@@ -68,10 +69,19 @@ def test_terminal_output_is_always_english():
 
 
 def test_code_and_comments_are_in_english():
-    files = SOURCES + glob.glob(os.path.join(ROOT, "tests", "*.py")) + [
+    files = SOURCES + glob.glob(os.path.join(ROOT, "tests", "*.py")) + [p for p in glob.glob(os.path.join(ROOT, "packaging", "*")) if os.path.isfile(p) and not p.endswith(".png")] + [
         os.path.join(ROOT, "puppeteer", "panel.html"), os.path.join(ROOT, "start.sh"), os.path.join(ROOT, "requirements.txt")]
     for f in files:
         assert CJK.findall(open(f, encoding="utf-8").read()) == [], f
+
+
+def test_panel_script_has_no_syntax_error(tmp_path):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs node")
+    f = tmp_path / "panel.js"
+    f.write_text(PANEL[PANEL.rindex("<script>") + 8:PANEL.rindex("</script>")].replace("__I18N__", "{}"), encoding="utf-8")
+    assert subprocess.run([node, "--check", str(f)], capture_output=True).stderr.decode() == ""
 
 
 def test_nested_messages_and_plurals():
@@ -118,6 +128,16 @@ def test_both_readmes_are_in_step():
     for body in (english, chinese):
         links = re.findall(r'(?:src|href)="([^"]+)"', body)
         assert len(links) > 15 and all(os.path.isfile(os.path.join(ROOT, f)) for f in links)
+
+
+def test_both_changelogs_list_the_same_versions():
+    text = {f: open(os.path.join(ROOT, f), encoding="utf-8").read() for f in ("CHANGELOG.md", "CHANGELOG.zh-TW.md")}
+    english, chinese = [re.findall(r"^## ([\d.]+) ?[(\uff08](\d{4}-\d\d-\d\d)", body, re.M) for body in text.values()]
+    assert english == chinese and english[0][0] == __version__
+    assert len(english) == len(re.findall("^## ", text["CHANGELOG.md"], re.M))
+    assert [CJK.findall(line) for line in text["CHANGELOG.md"].splitlines() if CJK.search(line) and "zh-TW.md" not in line] == []
+    for name in ("README.md", "README.zh-TW.md"):
+        assert f"({name.replace('README', 'CHANGELOG')})" in open(os.path.join(ROOT, name), encoding="utf-8").read()
 
 
 def test_language_saved_by_an_older_version_is_kept(tmp_path):

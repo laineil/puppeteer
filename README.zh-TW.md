@@ -31,44 +31,33 @@
 </tr>
 </table>
 
-## 安裝與啟動
+## 安裝
 
-需要 Mac 和 Python 3.9 以上。在終端機執行：
+適用 Apple 晶片的 Mac，macOS 13 以上。Python 和其他需要的東西都包在 app 裡。
 
-```bash
-git clone https://github.com/laineil/puppeteer.git
-cd puppeteer
-bash start.sh
-```
+1. 到 [Releases](https://github.com/laineil/puppeteer/releases/latest) 下載 `Puppeteer-<版本>.pkg`，雙擊打開。
+2. macOS 會說無法驗證這個安裝檔，因為它沒有向 Apple 註冊。按 **完成**，到「系統設定 → 隱私權與安全性」往下捲，按 **強制打開**。macOS 13 和 14 也可以按住 Control 點檔案，再選 **打開**。
+3. 照步驟安裝，輸入這台 Mac 的密碼。
 
-沒有 git 的話，到 [GitHub 頁面](https://github.com/laineil/puppeteer) 按 **Code → Download ZIP**，解壓縮後在那個資料夾執行 `bash start.sh`。
+裝好後傀儡師會自動打開自己的視窗。以後從「應用程式」打開。關掉視窗不會停止腳本和排程，點 Dock 圖示就會再出現。要全部停止，從選單列選 **結束傀儡師**，或按 Command + Q。
 
-第一次會自動建立獨立環境並安裝套件，之後會直接啟動，並在瀏覽器開啟控制面板 `http://127.0.0.1:8777/`。
-
-想用 mamba 管理環境：
-
-```bash
-mamba create -n puppeteer python=3.12 -y && mamba activate puppeteer
-pip install -r requirements.txt
-python -m puppeteer
-```
-
-只想先看面板，不控制任何真的視窗：`bash start.sh --demo`
+Intel Mac 或較舊的 macOS，請改用[原始碼執行](#從原始碼執行)。
 
 ## 更新
 
-先在終端機按 `Control + C` 停止程式，再到 `puppeteer` 資料夾執行：
+下載新的安裝檔再裝一次就好，會取代舊版，腳本、排程和設定都會保留。每一版改了什麼，請看[更新紀錄](CHANGELOG.zh-TW.md)。macOS 的權限只認特定版本，所以更新後要重新允許一次。
 
-```bash
-git pull
-bash start.sh
-```
+## 解除安裝
 
-用 ZIP 下載的話，重新下載，用新資料夾取代舊的。腳本、排程和設定存在別的位置，不受影響。
+打開面板的 **設定**，按最下方的 **解除安裝**。app、儲存的 AI 金鑰、系統權限、紀錄檔，還有替其他 app 開的「不降速」設定都會移除。
+
+腳本、排程和設定會留在 Mac 上，除非你勾選 **同時刪除腳本、排程和設定**。app 和腳本是移到垃圾桶，清空前都還能救回來。
+
+如果 app 已經打不開，把「應用程式」裡的 `Puppeteer` 拖到垃圾桶即可。腳本存在 `~/Library/Application Support/Puppeteer`。
 
 ## 開啟權限
 
-第一次啟動時，面板上方會列出缺少的權限。到「系統設定 → 隱私權與安全性」，允許你用的**終端機**（Terminal、iTerm 等）：
+面板上方會列出缺少的權限。按 **開啟權限設定**，在「系統設定 → 隱私權與安全性」允許**傀儡師**（Puppeteer）：
 
 | 權限 | 用途 |
 |---|---|
@@ -76,7 +65,7 @@ bash start.sh
 | 輸入監控 | 讀取你在主視窗的操作 |
 | 螢幕錄製 | 自動測試、等待畫面與 AI 代理 |
 
-允許後，要**完全結束終端機**（Command + Q）再重新執行才會生效。
+允許後，按面板上方的 **重新啟動** 才會生效。
 
 ## 面板的九個頁面
 
@@ -92,7 +81,7 @@ bash start.sh
 | 排程 | 設定時間或週期，到時自動在指定的視窗執行腳本 |
 | AI 代理 | 寫一句話，AI 看著畫面操作選定的視窗 |
 | 紀錄 | 完整紀錄，可以只看問題 |
-| 設定 | 主題、字型、文字大小、語言、送出方式、快速鍵、權限 |
+| 設定 | 主題、字型、文字大小、語言、送出方式、快速鍵、權限、結束、解除安裝 |
 
 面板不會持續擷取視窗畫面。只有框選「等待畫面」、「自動測試」和 AI 代理執行時才會拍截圖。
 
@@ -253,7 +242,7 @@ AI 看一次畫面、想一步，通常要好幾秒，不適合需要即時反�
 
 ## 視窗不見時
 
-腳本、排程和 AI執行到一半，視窗可能被蓋住、移走或關掉：
+腳本、排程和 AI 執行到一半，視窗可能被蓋住、移走或關掉：
 
 | 視窗的狀況 | 會怎麼做 |
 |---|---|
@@ -261,7 +250,7 @@ AI 看一次畫面、想一步，通常要好幾秒，不適合需要即時反�
 | 縮到 Dock，或被隱藏 | 自動打開視窗，從同一步繼續 |
 | 被關閉 | 這一次停止。後面還有次數時，最多等 30 分鐘。重新打開同名的視窗後，先留至少 1 分鐘載入，再接著跑下一次 |
 
-AI 代理遇到視窗關閉時會直接停止。同步不會自動打開縮到 Dock 的視窗。關掉面板的瀏覽器分頁不影響執行，但終端機裡的程式要開著。
+AI 代理遇到視窗關閉時會直接停止。同步不會自動打開縮到 Dock 的視窗。關掉傀儡師的視窗不影響執行，但傀儡師要開著。結束它，所有工作都會停止。
 
 ## 視窗被蓋住時
 
@@ -272,6 +261,7 @@ macOS 有時會讓看不到的 app 降速。兩種處理方式：
 
 ## 沒有反應時
 
+- app 打不開時，看 `~/Library/Logs/Puppeteer.log` 最後幾行的原因。
 - 看「紀錄」最上面幾行，會說明點擊送到幾個視窗，或為什麼沒有送出（例如點到的不是主視窗）。
 - 重新跑一次「自動測試」，換一個會打開新畫面的按鈕。
 - 背景方式會用到 macOS 的非公開介面，系統大版本更新後可能失效。失效時可以改用「前景」。
@@ -292,6 +282,38 @@ Copyright (c) 2026 Laineil
 
 內附的字型 Noto Serif TC、jf open 粉圓（Huninn）、霞鶩文楷 TC 採用 SIL Open Font License 1.1，條文在 `puppeteer/assets/FONT-LICENSES.txt`。
 
+安裝版的 app 另外包含 Python、NumPy、OpenCV、PyObjC、certifi 和 OpenSSL，授權條文在 app 內的 `Contents/Resources/python/licenses` 與 `Contents/Resources/packages`。
+
+## 從原始碼執行
+
+需要 Mac 和 Python 3.9 以上。在終端機執行：
+
+```bash
+git clone https://github.com/laineil/puppeteer.git
+cd puppeteer
+bash start.sh
+```
+
+沒有 git 的話，到 [GitHub 頁面](https://github.com/laineil/puppeteer) 按 **Code → Download ZIP**，解壓縮後在那個資料夾執行 `bash start.sh`。
+
+第一次會自動建立獨立環境並安裝套件，之後會直接啟動。用這個方式執行時，面板會開在瀏覽器：`http://127.0.0.1:8777/`。
+
+要更新時，在終端機按 `Control + C` 停止，再執行 `git pull` 和 `bash start.sh`。
+
+這樣執行時，權限是給你用的**終端機**（Terminal、iTerm 等）。允許後要完全結束終端機（Command + Q）再重新執行。不想用了就直接刪除資料夾。
+
+想用 mamba 管理環境：
+
+```bash
+mamba create -n puppeteer python=3.12 -y && mamba activate puppeteer
+pip install -r requirements.txt
+python -m puppeteer
+```
+
+只想先看面板，不控制任何真的視窗：`bash start.sh --demo`
+
 ## 開發
 
 `python -m pytest tests` 會用模擬桌面測試同步、錄製和重播，不需要 macOS，但要先安裝 `pytest`。
+
+`python3.12 packaging/build.py` 會在 `dist` 產生安裝檔，Linux 或 macOS 都能執行，需要的工具寫在檔案開頭。

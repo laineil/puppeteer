@@ -1,0 +1,10 @@
+# Mac packages that go into the app, with their checksums
+certifi==2026.11.20 --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
+numpy==2.2.6 --hash=sha256:de749064336d37e340f640b05f24e9e3dd678c57318c7289d222a8a2f543e90c
+opencv-python-headless==4.11.0.86 --hash=sha256:48128188ade4a7e517237c8e1e11a9cdf5c282761473383e77beb875bb1e61ca
+pyobjc-core==13.1 --hash=sha256:0882594c79adee620a30dcb9ef370dcc2d40c43d5039aa44432b2d36b5af00ff
+pyobjc-framework-applicationservices==13.1 --hash=sha256:c74c5422f8511e8d0bc0d0339874c638ba006916f8741111985fbcc34ea8c1fd
+pyobjc-framework-cocoa==13.1 --hash=sha256:97c0be3d7142597a7d895fe5e79721e9d2500a472136c017f0cbf27b18d3dda1
+pyobjc-framework-coretext==13.1 --hash=sha256:8f05dc4b00bc325a20dc50f0f446b44c4ac11d84ba1927452e8fc5fd14844587
+pyobjc-framework-quartz==13.1 --hash=sha256:c7806ed9f79778b2668c79ce8dc1bc540bfc1de0f77a143eea289dcc078ffb77
+pyobjc-framework-webkit==13.1 --hash=sha256:8e3b7ad228dfe609b8d608d7c26512f1fd06333b3ce4e93453fd1d4b9c038b7a

@@ -1,6 +1,6 @@
 """macOS backend: list windows, listen to input, send clicks, capture and arrange windows.
 
-The terminal running this program needs these in System Settings, Privacy & Security:
+The app, or the terminal when run from source, needs these in System Settings, Privacy & Security:
 Accessibility (send clicks, arrange windows), Input Monitoring (read actions in the main
 window) and Screen Recording (capture).
 """
@@ -16,9 +16,12 @@ from typing import Callable, List, Optional
 
 from Foundation import NSBundle, NSProcessInfo
 
-# Must be set before AppKit loads: marks this as a background tool so no Python icon shows in the Dock
+from .app import BUNDLE
+
+# Must be set before AppKit loads: marks this as a background tool so no Python icon shows in the Dock.
+# The installed app has an icon of its own and does show it.
 _info = NSBundle.mainBundle().infoDictionary()
-if _info is not None:
+if _info is not None and not BUNDLE:
     _info["LSUIElement"] = "1"
 
 import AppKit
@@ -26,7 +29,7 @@ import ApplicationServices as AX
 import numpy as np
 import Quartz as Q
 
-from . import vision
+from . import vision, window
 from .engine import Blocked
 from .i18n import T, reason
 from .model import Win
@@ -50,7 +53,7 @@ class MacBackend:
 
     def __init__(self):
         AppKit.NSApplication.sharedApplication().setActivationPolicy_(
-            AppKit.NSApplicationActivationPolicyAccessory)
+            AppKit.NSApplicationActivationPolicyRegular if BUNDLE else AppKit.NSApplicationActivationPolicyAccessory)
         self.recipe = RECIPES[0]
         self._bg = Poster(MAGIC)
         # This tool has no window, so macOS could treat it as idle and slow it down, delaying clicks. Declare that it is busy.
@@ -95,7 +98,7 @@ class MacBackend:
         full-screen app. Jobs must go on then, so every window seen once is looked up in the full list.
         """
         out = [w for w in map(self._window, self._info(Q.kCGWindowListOptionOnScreenOnly)) if w]
-        here = {w.id for w in out}
+        here = {w.id for w in out if not w.own}
         with self._far_lock:
             self._seen |= here
             lost = self._seen - here
@@ -118,10 +121,11 @@ class MacBackend:
             return None
         b = d["kCGWindowBounds"]
         pid = int(d["kCGWindowOwnerPID"])
-        if pid == self._me or b["Width"] < MIN_W or b["Height"] < MIN_H:
+        own = pid == self._me                           # a click on the panel must not count as a click on the window behind it
+        if not own and (b["Width"] < MIN_W or b["Height"] < MIN_H):
             return None
         return Win(int(d["kCGWindowNumber"]), pid, d.get("kCGWindowOwnerName") and str(d["kCGWindowOwnerName"]) or T("name.unknown_app"),
-                   str(d.get("kCGWindowName") or ""), float(b["X"]), float(b["Y"]), float(b["Width"]), float(b["Height"]), away)
+                   str(d.get("kCGWindowName") or ""), float(b["X"]), float(b["Y"]), float(b["Width"]), float(b["Height"]), away, own)
 
     def _parked(self, win: Win) -> bool:
         """Hidden or minimized to the Dock. Such windows do not draw, so they do not count as being on another desktop."""
@@ -203,6 +207,8 @@ class MacBackend:
         # No error here: before a click is sent, the spot is checked against the target window once more
 
     def place(self, win: Win, x: float, y: float, w: float, h: float) -> bool:
+        if win.own:
+            return window.move(x, y, w, h)
         app = AX.AXUIElementCreateApplication(win.pid)
         ax = self._ax_window(app, win)
         if ax is None:
@@ -228,13 +234,13 @@ class MacBackend:
 
     # ---------- App Nap ----------
     @staticmethod
-    def _bundles(pids) -> set:
+    def bundles(pids) -> set:
         apps = (AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(p) for p in set(pids))
         return {str(a.bundleIdentifier()) for a in apps if a is not None and a.bundleIdentifier()}
 
     def full_speed(self, pids, on: Optional[bool] = None) -> Optional[bool]:
         """Whether App Nap is disabled for these apps. Pass on to change it; takes effect after the app restarts."""
-        ids = self._bundles(pids)
+        ids = self.bundles(pids)
         if not ids:
             return None
         key = "NSAppSleepDisabled"
@@ -243,6 +249,11 @@ class MacBackend:
                 Q.CFPreferencesSetAppValue(key, True if on else None, b)
                 Q.CFPreferencesAppSynchronize(b)
         return all(bool(Q.CFPreferencesCopyAppValue(key, b)) for b in ids)
+
+    def normal_speed(self, ids) -> None:
+        for b in ids:
+            Q.CFPreferencesSetAppValue("NSAppSleepDisabled", None, b)
+            Q.CFPreferencesAppSynchronize(b)
 
     def frame(self, win: Win) -> np.ndarray:
         """Current picture of a window. Reads it directly (much faster) and falls back to the screencapture command."""

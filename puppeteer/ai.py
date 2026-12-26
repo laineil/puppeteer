@@ -256,6 +256,11 @@ class AI:
             raise ValueError(T("err.ai_keychain"))
         self.check(name)
 
+    def forget_keys(self) -> None:
+        for name in SERVICES:
+            if self.b.secret(name):
+                self.keep_key(name, "")
+
     def check(self, name: str) -> dict:
         """Is this service ready? Runs the tool's own status command, which costs nothing."""
         way, ok, tool = self.set[name]["way"], False, SERVICES[name]["tool"]

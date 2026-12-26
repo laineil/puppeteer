@@ -1,0 +1,6 @@
+#!/bin/sh
+# Quit the version that is running and remove it, so no old file stays behind. Scripts and settings are not in the app.
+APP="${2:-/Applications}/Puppeteer.app"
+/usr/bin/pkill -f "$APP/Contents/MacOS/Puppeteer" 2>/dev/null && /bin/sleep 1
+/bin/rm -rf "$APP"
+exit 0

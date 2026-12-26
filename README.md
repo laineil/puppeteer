@@ -31,44 +31,33 @@ The windows and scripts shown are sample data. Click a picture to enlarge it.
 </tr>
 </table>
 
-## Install and start
+## Install
 
-You need a Mac and Python 3.9 or later. In Terminal:
+For Macs with Apple Silicon and macOS 13 or later. Python and everything else is inside the app.
 
-```bash
-git clone https://github.com/laineil/puppeteer.git
-cd puppeteer
-bash start.sh
-```
+1. Download `Puppeteer-<version>.pkg` from [Releases](https://github.com/laineil/puppeteer/releases/latest) and open it.
+2. macOS says it could not verify the installer, because it is not registered with Apple. Choose **Done**, open System Settings → Privacy & Security, scroll down and choose **Open Anyway**. On macOS 13 and 14 you can also Control-click the file and choose **Open**.
+3. Follow the steps and enter the password of your Mac.
 
-No git? On the [GitHub page](https://github.com/laineil/puppeteer), choose **Code → Download ZIP**, unzip it, and run `bash start.sh` in the unzipped folder.
+Puppeteer then opens in its own window. From now on, open it from Applications. Closing the window does not stop your scripts and schedules: click the Dock icon to show it again. To stop everything, choose **Quit Puppeteer** from the menu bar or press Command + Q.
 
-The first run sets up its own environment and installs what it needs. After that it starts right away and opens the control panel at `http://127.0.0.1:8777/`.
+On an Intel Mac or an older macOS, use [the source code](#run-from-source) instead.
 
-To manage the environment with mamba instead:
+## Update
 
-```bash
-mamba create -n puppeteer python=3.12 -y && mamba activate puppeteer
-pip install -r requirements.txt
-python -m puppeteer
-```
+Download the new installer and open it. It replaces the old version and keeps your scripts, schedules and settings. What changed is in the [changelog](CHANGELOG.md). macOS ties permissions to one exact version, so allow them again afterwards.
 
-To try the panel without touching any real window: `bash start.sh --demo`
+## Uninstall
 
-## Updating
+Open **Settings** in the panel and choose **Uninstall** at the bottom. This removes the app, saved AI keys, its permissions, its log, and the full speed setting it made for other apps.
 
-Press `Control + C` in the terminal to stop the program, then in the `puppeteer` folder run:
+Scripts, schedules and settings stay on your Mac unless you tick **Also delete scripts, schedules and settings**. The app and your scripts go to the Trash, so you can still put them back.
 
-```bash
-git pull
-bash start.sh
-```
-
-If you downloaded the ZIP, download it again and use the new folder in place of the old one. Scripts, schedules and settings are stored elsewhere and are not affected.
+If the app no longer opens, drag `Puppeteer` from Applications to the Trash. Your scripts are in `~/Library/Application Support/Puppeteer`.
 
 ## Permissions
 
-The panel lists any missing permission at the top. In System Settings → Privacy & Security, allow the **terminal app** you use (Terminal, iTerm or another):
+The panel lists any missing permission at the top. Choose **Open permission settings** there, and allow **Puppeteer** in System Settings → Privacy & Security:
 
 | Permission | Used for |
 |---|---|
@@ -76,7 +65,7 @@ The panel lists any missing permission at the top. In System Settings → Privac
 | Input Monitoring | Reading what you do in the main window |
 | Screen Recording | Auto test, waiting for images and the AI agent |
 
-Then **quit the terminal completely** (Command + Q) and start again.
+Then choose **Restart** at the top of the panel.
 
 ## Pages
 
@@ -92,7 +81,7 @@ Use the bar on the left to switch pages. Each feature lives on its own page, and
 | Schedule | Set a time or an interval, and a script runs by itself in the windows you pick |
 | AI agent | Describe a task, and an AI operates the chosen windows by looking at the screen |
 | Log | The full log, with a filter for problems |
-| Settings | Theme, font, text size, language, delivery method, shortcuts, permissions |
+| Settings | Theme, font, text size, language, delivery method, shortcuts, permissions, quit, uninstall |
 
 The panel does not keep capturing your windows. It only takes pictures when you pick an image to wait for, run the auto test, or use the AI agent.
 
@@ -234,7 +223,7 @@ Scripts, schedules and the AI keep going when a window is covered, moved away or
 | Minimized to the Dock, or hidden | The window is opened again and work goes on from the same step |
 | Closed | The current run ends. If more runs are left, the script waits up to 30 minutes. After you reopen a window with the same name, it gets at least 1 minute to load, then the next run starts |
 
-The AI agent stops when its window is closed. Sync does not open minimized windows by itself. Closing the panel's browser tab does not stop anything, but the program in the terminal has to stay open.
+The AI agent stops when its window is closed. Sync does not open minimized windows by itself. Closing Puppeteer's window does not stop anything, but Puppeteer has to stay open. Quitting it stops everything.
 
 ## Language
 
@@ -257,6 +246,8 @@ Choose a language in Settings. To add one, copy `puppeteer/locales/en.json`, nam
 1. **Side by side:** every window stays visible, so nothing is slowed down. If the screen is too small, the windows shrink to fit.
 2. **Keep full speed when covered**, in Settings: turns off macOS power saving for that app. Quit and reopen the app for it to take effect. It uses a little more power, and unticking it restores the default.
 
+**The app does not open.** Look at the end of `~/Library/Logs/Puppeteer.log` for the reason.
+
 **Nothing happens.** The top lines of the Log say how many windows a click was sent to, or why it was not sent. Run **Auto test** again with another button that opens a new screen.
 
 ## Known limits
@@ -267,9 +258,39 @@ Choose a language in Settings. To add one, copy `puppeteer/locales/en.json`, nam
 - Background delivery relies on private macOS interfaces and may stop working after a major system update. Foreground mode is the fallback.
 - Some apps and many games forbid multiple accounts or automation. Check the terms of the app first.
 
+## Run from source
+
+You need a Mac and Python 3.9 or later. In Terminal:
+
+```bash
+git clone https://github.com/laineil/puppeteer.git
+cd puppeteer
+bash start.sh
+```
+
+No git? On the [GitHub page](https://github.com/laineil/puppeteer), choose **Code → Download ZIP**, unzip it, and run `bash start.sh` in the unzipped folder.
+
+The first run sets up its own environment and installs what it needs. After that it starts right away. Run this way, the panel opens in your browser at `http://127.0.0.1:8777/`.
+
+To update, press `Control + C` in the terminal, then run `git pull` and `bash start.sh` again.
+
+Without the app, permissions belong to the **terminal** you use (Terminal, iTerm or another). Allow it in System Settings, then quit the terminal completely (Command + Q) and start again. To uninstall, delete the folder.
+
+To manage the environment with mamba instead:
+
+```bash
+mamba create -n puppeteer python=3.12 -y && mamba activate puppeteer
+pip install -r requirements.txt
+python -m puppeteer
+```
+
+To try the panel without touching any real window: `bash start.sh --demo`
+
 ## Development
 
 `python -m pytest tests` tests syncing, recording and replaying on a simulated desktop. It does not need macOS, but install `pytest` first.
+
+`python3.12 packaging/build.py` builds the installer in `dist`, on Linux or macOS. The top of that file lists what it needs.
 
 ## Licenses
 
@@ -278,3 +299,5 @@ Copyright (c) 2026 Laineil
 Puppeteer is licensed under the [Apache License 2.0](LICENSE).
 
 The bundled fonts Noto Serif TC, Huninn and LXGW WenKai TC use the SIL Open Font License 1.1. See `puppeteer/assets/FONT-LICENSES.txt`.
+
+The installed app also contains Python, NumPy, OpenCV, PyObjC, certifi and OpenSSL. Their licenses are inside the app, in `Contents/Resources/python/licenses` and `Contents/Resources/packages`.

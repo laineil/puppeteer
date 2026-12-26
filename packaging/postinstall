@@ -1,0 +1,11 @@
+#!/bin/sh
+APP="${2:-/Applications}/Puppeteer.app"
+ME=$(/usr/bin/stat -f %Su /dev/console)
+[ -z "$ME" ] || [ "$ME" = root ] || [ "$ME" = loginwindow ] && exit 0
+as_me() { /bin/launchctl asuser "$(/usr/bin/id -u "$ME")" /usr/bin/sudo -u "$ME" "$@"; }
+# The person owns the app, so it can remove itself later without a password
+/usr/sbin/chown -R "$ME" "$APP"
+# Permissions belong to one exact version. Clear the old ones, or they look allowed but do nothing
+as_me /usr/bin/tccutil reset All io.github.laineil.puppeteer >/dev/null 2>&1
+as_me /usr/bin/open "$APP"
+exit 0

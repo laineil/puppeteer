@@ -23,6 +23,7 @@ class Win:
     w: float
     h: float
     away: bool = False          # on another desktop; it still takes background clicks and can be captured
+    own: bool = False           # the panel itself: it can cover other windows, but is never controlled
 
     def contains(self, px: float, py: float) -> bool:
         return self.x <= px < self.x + self.w and self.y <= py < self.y + self.h

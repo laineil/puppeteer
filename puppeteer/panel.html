@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="__LANG__" data-pref="__THEME__" data-font="__FONT__" data-scale="__SCALE__">
+<html lang="__LANG__" data-pref="__THEME__" data-font="__FONT__" data-scale="__SCALE__" data-app="__APP__">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Puppeteer</title>
@@ -286,6 +286,11 @@ textarea{font:inherit;color:inherit;width:100%;resize:vertical;min-height:6.5rem
 .lamps li{display:flex;align-items:center;gap:.5rem}.lamps li::before{content:"";width:.7rem;height:.7rem;border-radius:50%;background:var(--red)}.lamps li.on::before{background:var(--jade)}
 #font [data-v=standard]{font-family:var(--sys)}#font [data-v=round]{font-family:"MP Round",var(--sys)}#font [data-v=kai]{font-family:"MP Kai",var(--sys)}#font [data-v=serif]{font-family:"MP Serif",var(--sys)}
 
+.cell.wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:1rem 2rem;flex-wrap:wrap}.cell.wide[hidden]{display:none}.cell.wide>div:first-child{flex:1 1 22rem}.cell.wide .do{margin:0;padding:0}
+.danger{color:var(--bad);border-color:currentColor}
+#bye{width:min(32rem,calc(100vw - 2rem))}#bye label{align-items:flex-start;flex-wrap:nowrap}#bye label input{margin-top:.2rem;flex:none}.row.end{justify-content:flex-end}
+#gone{position:fixed;inset:0;z-index:20;background:var(--solid);display:grid;place-content:center;justify-items:center;text-align:center;gap:.8rem;padding:2rem;outline:0}#gone[hidden]{display:none}#gone img{width:9rem}#gone h1{font:900 2.2rem/1.25 "MP Title",serif}#gone p{color:var(--dim);max-width:34rem;font-size:1.05rem;line-height:1.6;overflow-wrap:anywhere}
+
 /* ---- capture dialog: one still picture, only when needed ---- */
 dialog{margin:auto;border:1px solid var(--line-2);border-radius:1.1rem;background:var(--solid);color:var(--ink);padding:1.4rem 1.6rem 1.6rem;width:min(44rem,calc(100vw - 2rem));max-height:calc(100vh - 2rem)}
 dialog::backdrop{background:#05080db3}dialog[open]{display:flex;flex-direction:column;gap:.9rem}
@@ -293,7 +298,8 @@ dialog .head{display:flex;align-items:center;gap:.6rem}dialog h2{flex:1}
 #shotpic{position:relative;align-self:center;line-height:0;min-height:8rem;touch-action:none}#shotpic img{max-width:100%;max-height:calc(100vh - 19rem);border-radius:.6rem;cursor:crosshair;user-select:none;-webkit-user-select:none}
 .box{position:absolute;border:.2rem solid var(--gold);background:#f7cb6b33;pointer-events:none;border-radius:.2rem}
 #known{padding:1.4rem 1.5rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem}#known .head{display:flex;align-items:center;justify-content:space-between;gap:.6rem}#knownlist{display:grid;grid-template-columns:minmax(0,1fr);max-height:22rem;overflow:auto}#knownlist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .6rem;align-items:start;padding:.6rem 0;border-top:1px solid var(--line)}#knownlist :is(p,small){overflow-wrap:anywhere;white-space:pre-line}#knownlist small{color:var(--dim);font-size:.88rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}#knownlist button{padding:.1rem .5rem;min-height:0}#knownlist .none{display:block;color:var(--dim)}#knownin{flex:1 1 10rem;min-width:0}
-.segrow{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .6rem}.segrow:has(>.seg[hidden]){display:none}.lab{display:inline-flex;align-items:center;gap:.4rem;min-width:0}button.why{position:relative;flex:none;width:1.2rem;height:1.2rem;min-height:0;padding:0;border-radius:50%;display:inline-grid;place-items:center;font-size:.78rem;font-weight:700;line-height:1;background:none;border:1px solid var(--line-2);color:var(--dim);box-shadow:none;text-shadow:none}button.why::after{content:"";position:absolute;inset:-.45rem}button.why:is(:hover,[aria-expanded=true]){background:var(--gold);border-color:var(--gold);color:var(--gold-ink)}
+.segrow{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .6rem}.segrow:has(>.seg[hidden]){display:none}
+.segrow:has(>#aiway){flex-wrap:nowrap;gap:.4rem}#aiway{flex-wrap:nowrap}#aiway button{padding-inline:.55rem;white-space:nowrap}.lab{display:inline-flex;align-items:center;gap:.4rem;min-width:0}button.why{position:relative;flex:none;width:1.2rem;height:1.2rem;min-height:0;padding:0;border-radius:50%;display:inline-grid;place-items:center;font-size:.78rem;font-weight:700;line-height:1;background:none;border:1px solid var(--line-2);color:var(--dim);box-shadow:none;text-shadow:none}button.why::after{content:"";position:absolute;inset:-.45rem}button.why:is(:hover,[aria-expanded=true]){background:var(--gold);border-color:var(--gold);color:var(--gold-ink)}
 #tip{position:fixed;z-index:8;width:max-content;max-width:min(22rem,calc(100vw - 16px));background:var(--solid);color:var(--ink);border:1px solid var(--accent);border-radius:.9rem;padding:.9rem 1.1rem;box-shadow:0 .8rem 2.4rem #0008;font-size:.94rem;line-height:1.55;text-align:left}#tip b{display:block;font-size:1.02rem;margin-bottom:.3rem}#tip p+p{margin-top:.35rem}
 #toast{position:fixed;left:50%;bottom:1.6rem;translate:-50% 0;z-index:9;background:var(--pick);color:var(--pick-ink);font-weight:600;border-radius:.8rem;padding:.75rem 1.3rem;max-width:min(40rem,90vw);box-shadow:0 .5rem 2rem #0009}#toast:empty{display:none}
 
@@ -315,6 +321,9 @@ body{display:flex;flex-direction:column}
 /* The run bar stays in view while long step lists scroll, but only where that leaves room for the steps */
 @media (min-width:900px) and (min-height:700px){html:is([data-scale=small],[data-scale=normal]) #go{position:sticky;bottom:-1.2rem;z-index:2}}@media (min-width:900px) and (min-height:881px){html:is([data-scale=small],[data-scale=normal]) #go{bottom:-1.8rem}}
 @media (min-width:900px){#hud{overflow:hidden}.page{overflow:auto}}
+/* In its own window the panel reaches up to the top edge. The first 28 pixels hold the window buttons and move the window */
+[data-app=window] #rail{padding-top:46px}[data-app=window] .page{padding-top:max(34px,1.8rem)}[data-app=window] #perm{padding-top:36px}[data-app=window] #perm:not([hidden])~.page{padding-top:1.4rem}[data-app=window] :is(#rail,button,h1,h2,label){-webkit-user-select:none;user-select:none}
+@media (max-width:899px){[data-app=window] #rail{padding-top:34px;position:sticky;top:0;z-index:6}[data-app=window] :is(.page,#perm){padding-top:1rem}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.hit{opacity:.8}}
 </style>
 </head>
@@ -326,7 +335,7 @@ body{display:flex;flex-direction:column}
   <div class="foot"><p id="now"></p><button id="stopall"><span data-l="stop_all"></span></button><small>__VERSION__</small></div>
 </nav>
 <main id="hud">
-  <div id="perm" hidden><p></p><button id="askperm" data-l="ask_perm"></button></div>
+  <div id="perm" hidden><p></p><button id="askperm" data-l="ask_perm"></button><button id="permrestart" data-l="app_restart" hidden></button></div>
   <div class="page" data-p="home">
     <section id="intro"><div class="say"><h1 data-l="title"></h1><p class="slogan" data-l="home_slogan"></p><p data-l="home_about"></p>
         <div class="row"><button class="gold big" data-to="sync" data-l="home_start"></button><button class="big" data-to="rec" data-l="home_record"></button></div><p class="found" id="found"></p></div>
@@ -409,16 +418,19 @@ body{display:flex;flex-direction:column}
       <div class="card cell"><h2 data-l="keyboard"></h2><p data-l="keyboard_hint"></p><div class="do"><input type="checkbox" id="kbd" data-la="keyboard"></div></div>
       <div class="card cell w2"><h2 data-l="edges"></h2><p data-l="edges_hint"></p><div class="do"><label class="row"><span data-l="edge_top"></span><input type="number" id="top-in" min="0" max="200"></label><label class="row"><span data-l="edge_right"></span><input type="number" id="right-in" min="0" max="400"></label><button id="arrange" data-l="arrange"></button></div></div>
       <div class="card cell"><h2 data-l="perm_title"></h2><p data-l="perm_hint"></p><div class="do"><ul class="lamps" id="lamps"></ul></div></div>
+      <div class="card cell wide" id="appcard" hidden><div><h2 data-l="app_title"></h2><p data-l="app_hint"></p></div><div class="do"><button id="apprestart" data-l="app_restart"></button><button id="appquit" data-l="app_quit"></button><button id="appremove" class="danger" data-l="uninstall"></button></div></div>
     </section>
   </div>
 </main>
 <dialog id="shot"><div class="head"><h2 id="shottitle"></h2><button id="shotclose" data-l="close"></button></div><p class="hint" id="shothint" role="status"></p><div class="row"><select id="shotwin" data-la="shot_win"></select><button id="shotagain" data-l="shot_again"></button></div><div id="shotpic"><img alt="" draggable="false"></div></dialog>
+<dialog id="bye" aria-labelledby="byetitle"><h2 id="byetitle" data-l="uninstall_title"></h2><p data-l="uninstall_text"></p><label class="row"><input type="checkbox" id="byedata"><span data-l="uninstall_scripts"></span></label><p class="hint" id="byehint"></p><div class="row end"><button id="byeno" data-l="cancel"></button><button id="byeok" class="red" data-l="uninstall"></button></div></dialog>
+<div id="gone" role="status" tabindex="-1" hidden><img src="/assets/logo.webp?v=__VERSION__" alt=""><h1></h1><p></p><button id="goneclose" data-l="close" hidden></button></div>
 <div id="tip" role="note" hidden></div>
 <div id="toast" role="status"></div>
 <script>
 const TOKEN="__TOKEN__",$=s=>document.querySelector(s),I=__I18N__;
 /* Texts: t("key",{params}). They all live in locales/*.json; nothing here is written in any language */
-const t=(k,p={})=>{let v=I.text["ui."+k];if(v===undefined)return k;if(typeof v==="object")v=p.n===1?v.one:v.other;return v.replace(/\{(\w+)\}/g,(m,x)=>x in p?p[x]:m)};
+const t=(k,p={})=>{let v=(I.app&&I.text["ui."+k+"_app"])||I.text["ui."+k];if(v===undefined)return k;if(typeof v==="object")v=p.n===1?v.one:v.other;return v.replace(/\{(\w+)\}/g,(m,x)=>x in p?p[x]:m)};
 function paint(){document.documentElement.lang=I.lang;document.title=t("title");
   document.querySelectorAll("[data-l]").forEach(e=>e.textContent=e.dataset.l?t(e.dataset.l):"");document.querySelectorAll(".why").forEach(b=>b.ariaLabel=t("help_on",{name:helpName(b)}));closeTip();
   document.querySelectorAll("[data-lp]").forEach(e=>e.placeholder=t(e.dataset.lp));
@@ -443,23 +455,24 @@ async function api(p,d={}){
 const run=f=>(...a)=>Promise.resolve(f(...a)).catch(e=>{if(e)console.error(e)});
 const act=(p,d)=>api(p,d).then(poll);
 
+let ended=false;
 const last={};
 function changed(k,v){const j=JSON.stringify(v);if(last[k]===j)return false;last[k]=j;return true}
 let polling=false;
 async function poll(){
-  if(polling)return;polling=true;
+  if(polling||ended)return;polling=true;
   try{const r=await fetch("/api/state",{headers:{"X-Token":TOKEN}});const j=await r.json();if(!r.ok)throw Error(j.error);S=j;if(S.lang!==I.lang){$("#lang").value=S.lang;const x=await api("texts",{lang:S.lang});useLang(S.lang,x.text)}render()}
-  catch(e){$("#perm").hidden=false;$("#perm p").textContent=t("offline");$("#askperm").hidden=true;last.perm=null}
+  catch(e){if(ended)return;$("#perm").hidden=false;$("#perm p").textContent=t("offline");$("#askperm").hidden=$("#permrestart").hidden=true;last.perm=null}
   finally{polling=false}}
 
 const nameOf=w=>w.title||w.app+" #"+w.id;
 function shown(){return S.windows.filter(w=>w.app===appPick||w.id===S.master||S.followers.includes(w.id))}
 function render(){
-  const p=S.perms;
+  const p=S.perms;tint();
   if(changed("perm",[p,S.lang])){
     $("#lamps").replaceChildren(...[["accessibility","perm_ax"],["input","perm_input"],["screen","perm_screen"]].map(([k,l])=>el("li",{className:p[k]?"on":"",textContent:t(p[k]?"perm_ok":"perm_no",{name:t(l)})})));
     const miss=[!p.accessibility&&t("perm_ax"),!p.input&&t("perm_input"),!p.screen&&t("perm_screen")].filter(Boolean);
-    $("#perm").hidden=!miss.length;$("#askperm").hidden=false;
+    $("#perm").hidden=!miss.length;$("#askperm").hidden=false;$("#permrestart").hidden=!I.app;
     $("#perm p").textContent=t("perm_missing",{list:miss.join(t("and"))})}
   const ready=S.master&&S.followers.length,rec=S.recording,busy=S.jobs.some(j=>j.state==="running");
   if(changed("sync",[S.lang,S.sync,S.master,S.followers,S.opts.mode,S.latency,S.sent])){
@@ -809,7 +822,7 @@ $("#goal").value=keep("aiGoal")||"";$("#aiconfirm").checked=!!keep("aiConfirm");
 const aiBusy=id=>S.jobs.some(j=>j.win===id&&j.state==="running"&&j.mid==="ai");
 function aiPicked(list){const has=id=>list.some(w=>w.id===id);if(Array.isArray(aiOn)){const l=aiOn.filter(has);if(l.length||!aiOn.length)return l}return chosen(list).slice(0,1)}
 function setAiOn(ids){aiOn=ids;keep("aiOn",ids);render()}
-const cmd=c=>el("div",{className:"cmd"},el("code",{textContent:c}),el("button",{textContent:t("copy"),onclick:run(async e=>{const b=e.currentTarget;await navigator.clipboard.writeText(c);b.textContent=t("copied");setTimeout(()=>b.textContent=t("copy"),1500)})}));
+const cmd=c=>el("div",{className:"cmd"},el("code",{textContent:c}),el("button",{textContent:t("copy"),onclick:run(async e=>{const b=e.currentTarget;await copyText(c);b.textContent=t("copied");setTimeout(()=>b.textContent=t("copy"),1500)})}));
 function drawAI(list){const A=S.agent.ai,use=A.use,cfg=A.set[use],way=cfg.way,st=A.status[use]?.state||"",on=aiPicked(list),free=on.filter(id=>!isBusy(id)),name=t("svc_"+use);
   if(changed("aiwins",[S.lang,list.map(w=>[w.id,nameOf(w),w.away]),on,S.master,on.map(isBusy)])){const all=list.length>0&&on.length===list.length,f=document.activeElement?.id;
     $("#aiall").textContent=t(all?"select_none":"select_all");$("#aiall").hidden=list.length<2;$("#aiall").onclick=()=>setAiOn(all?[]:list.map(w=>w.id));
@@ -874,6 +887,23 @@ $("#recname").oninput=e=>{clearTimeout(rn);const name=e.target.value;rn=setTimeo
 $("#recname").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)e.target.blur()};
 $("#name").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)e.target.blur()};
 $("#askperm").onclick=run(()=>act("permissions"));
+
+/* ---- only in the installed app: quit, restart and uninstall ---- */
+$("#appcard").hidden=!I.app;
+function finish(title,text){ended=true;$("#gone h1").textContent=title;$("#gone p").textContent=text;$("#gone").hidden=false;$("#gone").focus()}
+$("#appquit").onclick=run(async()=>{await api("app/quit");finish(t("gone_quit"),t("gone_quit_text"))});
+$("#apprestart").onclick=$("#permrestart").onclick=run(async()=>{await api("app/restart");finish(t("gone_restart"),t("gone_restart_text"))});
+$("#goneclose").onclick=run(()=>api("app/quit"));
+/* The window of the app follows the theme, and does what a browser would do otherwise: open links and copy text */
+let looked="";function tint(){if(I.app!=="window")return;const c=getComputedStyle($("#rail")).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number),th=S?S.opts.theme:document.documentElement.dataset.theme,mode=th==="auto"?"auto":th==="light"?"light":"dark",k=mode+c;
+  if(k!==looked){looked=k;api("app/look",{color:c,mode}).catch(()=>{})}}
+if(I.app)document.addEventListener("click",e=>{const a=e.target.closest("a[target=_blank]");if(a){e.preventDefault();run(()=>api("app/open",{url:a.href}))()}});
+const copyText=x=>I.app?api("app/copy",{text:x}):navigator.clipboard.writeText(x);
+const byeHint=()=>$("#byehint").textContent=t($("#byedata").checked?"uninstall_lose":"uninstall_keep");
+$("#appremove").onclick=()=>{$("#byedata").checked=false;byeHint();$("#bye").showModal();$("#byeno").focus()};
+$("#byedata").onchange=byeHint;$("#byeno").onclick=()=>$("#bye").close();
+$("#byeok").onclick=run(async()=>{const b=$("#byeok");b.disabled=true;try{const j=await api("app/uninstall",{scripts:$("#byedata").checked});$("#bye").close();
+  $("#goneclose").hidden=!j.stay;finish(t(j.left.length?"gone_left":"gone_done"),j.left.length?t("gone_left_text",{list:j.left.join(t("comma"))}):t("gone_done_text"))}finally{b.disabled=false}});
 document.querySelectorAll(".apps").forEach(s=>s.onchange=e=>{appPick=e.target.value;try{localStorage.setItem("app",appPick)}catch{}render()});
 $("#allfollow").onclick=run(()=>{const l=S.windows.filter(w=>w.app===appPick).map(w=>w.id).sort((a,b)=>a-b);return pick(S.master||l[0],l)});
 $("#arrange").onclick=run(()=>act("arrange"));
@@ -907,8 +937,9 @@ $("#mixok").onclick=run(async()=>{const gap=Math.max(0,+$("#mixgap").value||0),m
   mix=[];$("#mixname").value="";await poll();drawMix();await open(m.id);go("scripts");toast(t("mix_done",{name:m.name})+(S.opts.steps?"":t("mix_tip")))});
 $("#play").onclick=run(async()=>{await flush();keepRun();await sendRun();const ids=chosen(shown().sort((a,b)=>a.id-b.id)).filter(id=>!isBusy(id));if(!ids.length)return;
   const r=readRun();await act("play",{id:macro.id,targets:ids,repeat:r.mode==="count"?r.times:0,duration:r.mode==="time"?r.secs:0,gap:r.gap,speed:r.speed,stagger:r.stagger})});
-$("#export").onclick=run(async()=>{await flush();const u=URL.createObjectURL(new Blob([JSON.stringify(await api("macro/export",{id:macro.id}),null,1)],{type:"application/json"}));el("a",{href:u,download:macro.name.replace(/[^\p{L}\p{N} ._-]/gu,"")+".json"}).click();setTimeout(()=>URL.revokeObjectURL(u),1000)});
-$("#import").onclick=()=>$("#file").click();
+$("#export").onclick=run(async()=>{await flush();if(I.app==="window"){const j=await api("app/export",{id:macro.id,name:macro.name.replace(/[^\p{L}\p{N} ._-]/gu,"")});if(j.path)toast(t("saved_to",{path:j.path}));return}
+  const u=URL.createObjectURL(new Blob([JSON.stringify(await api("macro/export",{id:macro.id}),null,1)],{type:"application/json"}));el("a",{href:u,download:macro.name.replace(/[^\p{L}\p{N} ._-]/gu,"")+".json"}).click();setTimeout(()=>URL.revokeObjectURL(u),1000)});
+$("#import").onclick=run(async()=>{if(I.app!=="window")return $("#file").click();const j=await api("app/import");if(j.macro){await poll();await open(j.macro.id)}});
 $("#file").onchange=run(async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;let j;try{j=JSON.parse(await f.text())}catch{return toast(t("bad_file"))}
   const m=await api("macro/import",{macro:j});await poll();await open(m.id)});
 for(const k of ["theme","font","scale"])document.querySelectorAll(`#${k} button`).forEach(b=>b.onclick=run(()=>act("opts",{[k]:b.dataset.v})));

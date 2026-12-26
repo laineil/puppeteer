@@ -11,7 +11,7 @@ import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__
+from . import __version__, app, window
 from .engine import Blocked, Engine
 from .i18n import CATALOG, FALLBACK, LANGS, T, localize, match, reason
 
@@ -44,6 +44,7 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
             if d["lang"] not in LANGS:
                 raise ValueError(T("err.bad_request"))
             e.set_opts({"lang": d["lang"]})
+            window.relabel(d["lang"])
             return {"text": texts(d["lang"])}
         elif path == "sync":
             e.set_sync(bool(d["on"]))
@@ -130,6 +131,43 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
             return e.make_wait_image(int(d["win"]), [float(v) for v in d["box"]])
         elif path == "permissions":
             e.b.request_permissions()
+        elif path.startswith("app/") and app.BUNDLE:    # run from source there is no app to quit or remove
+            return in_app(path[4:], d)
+        else:
+            raise KeyError(T("err.no_action"))
+        return {"ok": True}
+
+    def in_app(path: str, d: dict):
+        """Requests that only the installed app can fulfil."""
+        if path == "quit":
+            app.quit_app()
+        elif path == "restart":
+            app.restart()
+        elif path == "uninstall":
+            left = app.uninstall(engine, bool(d.get("scripts")))
+            window.ending = window.exists()             # the last page stays until the person closes the window
+            if not window.ending:
+                app.quit_app(1.5)
+            return {"left": left, "stay": window.ending}
+        elif path == "look":
+            window.look(d["color"], str(d.get("mode")))
+        elif path == "export":
+            data = engine.store.export(d["id"])
+            return {"path": window.save_file(str(d.get("name") or "script")[:80] + ".json", json.dumps(data, ensure_ascii=False, indent=1))}
+        elif path == "import":
+            text = window.open_file(MAX_BODY)
+            if text is None:
+                return {"macro": None}
+            try:
+                return {"macro": engine.store.import_(json.loads(text))}
+            except json.JSONDecodeError:
+                raise ValueError(T("ui.bad_file"))
+        elif path == "copy":
+            window.copy(str(d.get("text") or "")[:2000])
+        elif path == "open":
+            if not str(d.get("url")).startswith("https://"):
+                raise ValueError(T("err.bad_request"))
+            app.open_url(str(d["url"]))
         else:
             raise KeyError(T("err.no_action"))
         return {"ok": True}
@@ -174,13 +212,13 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
             if u.path == "/panel":
                 if not engine.opts["lang"]:             # follow the browser until a language is chosen
                     engine.set_opts({"lang": match(self.headers.get("Accept-Language") or "")}, save=False)
-                start = json.dumps({"lang": engine.lang, "langs": LANGS, "text": texts(engine.lang)},
+                start = json.dumps({"lang": engine.lang, "langs": LANGS, "text": texts(engine.lang), "app": ("window" if window.exists() else "browser") if app.BUNDLE else ""},
                                    ensure_ascii=False).replace("</", "<\\/")
                 with open(os.path.join(HERE, "panel.html"), encoding="utf-8") as f:
                     html = f.read()
                 for name, value in (("TOKEN", token), ("VERSION", __version__), ("LANG", engine.lang),
                                     ("THEME", engine.opts["theme"]),
-                                    ("FONT", engine.opts["font"]), ("SCALE", engine.opts["scale"]), ("I18N", start)):
+                                    ("FONT", engine.opts["font"]), ("SCALE", engine.opts["scale"]), ("I18N", start), ("APP", "window" if window.exists() else "")):
                     html = html.replace("__%s__" % name, value)
                 return self._send(200, html.encode(), "text/html; charset=utf-8")
             if u.path.startswith("/assets/"):           # fonts and artwork: fixed content, no token needed

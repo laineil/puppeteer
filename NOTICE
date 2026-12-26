@@ -4,3 +4,6 @@ Copyright (c) 2026 Laineil
 The fonts in puppeteer/assets (Noto Serif TC, Huninn, LXGW WenKai TC) are not
 covered by the Apache License. They are licensed under the SIL Open Font
 License 1.1. See puppeteer/assets/FONT-LICENSES.txt.
+
+The installer contains Python, OpenSSL, NumPy, OpenCV (with FFmpeg, LGPL 2.1),
+PyObjC and certifi. Their license texts are inside the app.

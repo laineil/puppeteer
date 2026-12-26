@@ -57,7 +57,7 @@ class Engine:
         self.followers: List[int] = []
         self.sync = False
         self.opts = {"mode": "background", "recipe": RECIPES[0], "keyboard": False,
-                     "top": 28, "right": 0, "tested": False, "steps": False, "awake": False, "lang": "",
+                     "top": 28, "right": 0, "tested": False, "steps": False, "awake": False, "lang": "", "fast": [],
                      "theme": THEMES[0], "font": FONTS[0], "scale": SCALES[1]}
         self.sched: Optional[Scheduler] = None
         self._system_lang = store.lang = system_language()
@@ -503,6 +503,8 @@ class Engine:
             for k, allowed in (("theme", THEMES), ("font", FONTS), ("scale", SCALES)):
                 if new.get(k) in allowed:
                     self.opts[k] = new[k]
+            if isinstance(new.get("fast"), list):
+                self.opts["fast"] = [str(x) for x in new["fast"]][:50]
             if "tested" in new:
                 self.opts["tested"] = bool(new["tested"])
             if "steps" in new:                           # whether the script page shows every step
@@ -916,7 +918,8 @@ class Engine:
         if any(w.away for w in games):
             raise ValueError(T("err.away_place"))
         names = {c["ui.title"] for c in CATALOG.values()}
-        panel = next((w for w in wins if w.id not in ids and any(n in w.title for n in names)), None)
+        panel = next((w for w in wins if w.own), None) or next(
+            (w for w in wins if w.id not in ids and any(n in w.title for n in names)), None)
         if panel is None:
             raise ValueError(T("err.no_panel"))
         sx, sy, sw, sh = self.b.screen_area()
@@ -958,7 +961,17 @@ class Engine:
             self._speed = (pids, self.b.full_speed(pids, on) if pids else None)
             if on is not None:
                 self.say(T("log.speed_on" if on else "log.speed_off"))
+            if self._speed[1]:                              # remember these, so uninstalling can undo it
+                fast = sorted(set(self.opts["fast"]) | self.b.bundles(pids))
+                if fast != self.opts["fast"]:
+                    self.opts["fast"] = fast
+                    self.set_opts({})
         return self._speed[1]
+
+    def normal_speed(self) -> None:
+        self.b.normal_speed(self.opts["fast"])
+        self.opts["fast"] = []
+        self.set_opts({})
 
     # ---------- state for the panel ----------
     @staticmethod
@@ -989,7 +1002,7 @@ class Engine:
                 "windows": [{"id": w.id, "app": w.app, "title": w.title,
                              "w": round(w.w), "h": round(w.h),
                              "away": w.away, "covered": self._covered(wins, i) if w.id in used else 0}
-                            for i, w in enumerate(wins)],
+                            for i, w in enumerate(wins) if not w.own],
                 "latency": [round(lat[len(lat) // 2]), round(lat[-1])] if lat else None,
                 "master": self.master, "followers": self.followers, "sync": self.sync,
                 "opts": dict(self.opts),

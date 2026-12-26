@@ -1,6 +1,7 @@
 """Simulated desktop for the tests and --demo. Does not need macOS."""
 from __future__ import annotations
 
+import os
 import threading
 import time
 from typing import Callable, List
@@ -72,7 +73,7 @@ class FakeBackend:
 
     def place(self, win, x, y, w, h):
         with self.lock:
-            self.wins = [Win(v.id, v.pid, v.app, v.title, x, y, w, h) if v.id == win.id else v
+            self.wins = [Win(v.id, v.pid, v.app, v.title, x, y, w, h, own=v.own) if v.id == win.id else v
                          for v in self.wins]
         return True
 
@@ -137,6 +138,16 @@ class FakeBackend:
 
     def move_cursor(self, x, y):
         self.pos = (x, y)
+
+    def panel_at(self, x, y, w, h):
+        """Put the panel's own window in front, as in the installed app."""
+        self.wins.insert(0, Win(900, os.getpid(), "Puppeteer", "Puppeteer", x, y, w, h, own=True))
+
+    def bundles(self, pids):
+        return {"demo.app"} if pids else set()
+
+    def normal_speed(self, ids):
+        self.fast = False
 
     def full_speed(self, pids, on=None):
         if on is not None:
