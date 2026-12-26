@@ -1,4 +1,4 @@
-<p align="center"><img src="puppeteer/assets/crest-main.webp" width="110" alt=""></p>
+<p align="center"><img src="puppeteer/assets/logo.webp" width="180" alt=""></p>
 
 <h1 align="center">傀儡師</h1>
 

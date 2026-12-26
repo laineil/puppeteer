@@ -1,0 +1,11 @@
+# Python environment and packages that start.sh downloads on the first run
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# macOS
+.DS_Store

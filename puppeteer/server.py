@@ -169,7 +169,7 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
                 self.send_header("Content-Length", "0")
                 return self.end_headers()
             if u.path in ("/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
-                with open(os.path.join(HERE, "assets", "puppet.png"), "rb") as f:
+                with open(os.path.join(HERE, "assets", "icon-32.png" if "fav" in u.path else "icon-180.png"), "rb") as f:
                     return self._send(200, f.read(), "image/png")
             if u.path == "/panel":
                 if not engine.opts["lang"]:             # follow the browser until a language is chosen
