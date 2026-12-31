@@ -12,7 +12,7 @@ import urllib.request
 
 import pytest
 
-from puppeteer import app, window
+from puppeteer import __version__, app, update, window
 from puppeteer.engine import Engine
 from puppeteer.fake import FakeBackend
 from puppeteer.model import MacroStore
@@ -234,6 +234,34 @@ def test_a_panel_that_does_not_load_opens_in_the_browser(mac, cocoa, monkeypatch
     assert not window.exists() and opened == ["http://x/"] and cocoa.did("orderOut_")
     d.showPanel_(None)
     assert opened == ["http://x/"] * 2
+
+
+def test_updates_from_the_menu_and_from_the_panel(mac, cocoa, monkeypatch):
+    did, opened, u = [], [], update.updater
+    for n in ("check", "install", "cancel"):
+        monkeypatch.setattr(u, n, lambda n=n: did.append(n))
+    monkeypatch.setattr(app, "open_url", opened.append)
+    app.serve(mac.e, "http://x/")
+    assert ("Check for Updates\u2026", "checkUpdate:", "") in cocoa.did("initWithTitle_action_keyEquivalent_")
+    d = cocoa.did("setDelegate_")[0][0]
+    d.checkUpdate_(None)
+    assert did == ["check"] and cocoa.did("evaluateJavaScript_completionHandler_") == [("showUpdate()", None)] and opened == []
+    window.drop()
+    d.checkUpdate_(None)                                                      # without a window the browser shows it
+    assert did == ["check"] * 2 and opened == ["http://x/#update"]
+    srv = make_server(mac.e, 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    assert json.loads(call(srv, "api/state"))["update"]["now"] == __version__
+    for do in ("install", "cancel"):
+        call(srv, "api/app/update", {"do": do})
+    with pytest.raises(urllib.error.HTTPError):
+        call(srv, "api/app/update", {"do": "remove"})
+    assert did[2:] == ["install", "cancel"]
+    monkeypatch.setattr(app, "BUNDLE", "")
+    assert json.loads(call(srv, "api/state"))["update"] is None
+    with pytest.raises(urllib.error.HTTPError):
+        call(srv, "api/app/update", {"do": "check"})
+    srv.shutdown()
 
 
 def test_what_the_panel_asks_of_its_window(mac, cocoa, monkeypatch, tmp_path):

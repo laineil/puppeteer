@@ -13,7 +13,7 @@ from .i18n import T
 
 SIZE, SMALLEST = (1240, 840), (480, 560)
 BAR = 28                                                # height of the strip at the top that moves the window
-MENUS = (("app.name", (("app.about", "orderFrontStandardAboutPanel:", ""), None, ("app.hide", "hide:", "h"), ("app.quit", "terminate:", "q"))),
+MENUS = (("app.name", (("app.about", "orderFrontStandardAboutPanel:", ""), ("app.update", "checkUpdate:", ""), None, ("app.hide", "hide:", "h"), ("app.quit", "terminate:", "q"))),
          ("app.edit", (("app.undo", "undo:", "z"), ("app.redo", "redo:", "Z"), None, ("app.cut", "cut:", "x"), ("app.copy", "copy:", "c"),
                        ("app.paste", "paste:", "v"), ("app.select_all", "selectAll:", "a"))),
          ("app.window", (("app.show", "showPanel:", "0"), ("app.reload", "reload:", "r"), None, ("app.close", "performClose:", "w"),
@@ -105,7 +105,7 @@ def menu(lang: str, delegate) -> None:
                 continue
             key, action, letter = item
             entry = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(T(key).to(lang), action, letter)
-            if action == "showPanel:":
+            if action in ("showPanel:", "checkUpdate:"):
                 entry.setTarget_(delegate)
             elif action == "reload:":
                 entry.setTarget_(_web)
@@ -130,6 +130,12 @@ def drop() -> None:
     win, _win, _web = _win, None, None
     if win is not None:
         win.orderOut_(None)
+
+
+def script(code: str) -> None:
+    """Run a line of JavaScript in the panel. Called on the main thread."""
+    if _web is not None:
+        _web.evaluateJavaScript_completionHandler_(code, None)
 
 
 def reload() -> None:

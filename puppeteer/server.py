@@ -11,7 +11,7 @@ import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, app, window
+from . import __version__, app, update, window
 from .engine import Blocked, Engine
 from .i18n import CATALOG, FALLBACK, LANGS, T, localize, match, reason
 
@@ -149,6 +149,11 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
             if not window.ending:
                 app.quit_app(1.5)
             return {"left": left, "stay": window.ending}
+        elif path == "update":
+            do = {"check": update.updater.check, "install": update.updater.install, "cancel": update.updater.cancel}.get(d.get("do"))
+            if do is None:
+                raise ValueError(T("err.bad_request"))
+            do()
         elif path == "look":
             window.look(d["color"], str(d.get("mode")))
         elif path == "export":
@@ -232,7 +237,7 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
             try:
                 q = parse_qs(u.query)
                 if u.path == "/api/state":
-                    return self._json(200, engine.state())
+                    return self._json(200, dict(engine.state(), update=update.updater.state() if app.BUNDLE else None))
                 if u.path == "/api/shot":
                     wid = int(q["win"][0])
                     return self._send(200, engine.shot(wid), "image/png")

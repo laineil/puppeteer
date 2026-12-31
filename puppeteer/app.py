@@ -131,6 +131,7 @@ def serve(engine, url: str, show: bool = True) -> None:
     """
     import AppKit
     from Foundation import NSObject
+    from .update import updater
 
     def panel():
         window.show() if window.exists() else open_url(url)
@@ -154,6 +155,14 @@ def serve(engine, url: str, show: bool = True) -> None:
         def showPanel_(self, sender):
             panel()
 
+        def checkUpdate_(self, sender):
+            updater.check()
+            if window.exists():
+                window.show()
+                window.script("showUpdate()")
+            else:
+                open_url(url + "#update")
+
         def webViewWebContentProcessDidTerminate_(self, web):
             window.reload()                             # macOS ended the part that draws the page; draw it again
 
@@ -173,6 +182,9 @@ def serve(engine, url: str, show: bool = True) -> None:
     except Exception:                                   # rather the browser than no panel at all
         traceback.print_exc()
     window.menu(engine.lang, delegate)
+    later = threading.Timer(600, updater.tidy)          # by then the installer that may have opened this app is done
+    later.daemon = True
+    later.start()
     ns.run()
 
 

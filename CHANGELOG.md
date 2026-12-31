@@ -4,6 +4,12 @@
 
 What changed in each version, newest first. Only the newest version is maintained.
 
+## 2.2.0 (2026-12-31)
+
+**Added**
+
+- **Check for Updates** in the Puppeteer menu, and an Updates card in Settings. A newer version is downloaded from GitHub, checked, and its installer opens.
+
 ## 2.1.1 (2026-12-31)
 
 **Added**

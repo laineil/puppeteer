@@ -287,6 +287,7 @@ textarea{font:inherit;color:inherit;width:100%;resize:vertical;min-height:6.5rem
 #font [data-v=standard]{font-family:var(--sys)}#font [data-v=round]{font-family:"MP Round",var(--sys)}#font [data-v=kai]{font-family:"MP Kai",var(--sys)}#font [data-v=serif]{font-family:"MP Serif",var(--sys)}
 
 .cell.wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:1rem 2rem;flex-wrap:wrap}.cell.wide[hidden]{display:none}.cell.wide>div:first-child{flex:1 1 22rem}.cell.wide .do{margin:0;padding:0}
+#upsay b{color:var(--ink)}#upbar{width:100%;max-width:26rem;margin-top:.8rem;background:var(--track)}#upbar i{background:var(--gold)}#upcard.look-here{outline:2px solid var(--gold);outline-offset:3px}
 .danger{color:var(--bad);border-color:currentColor}
 #bye{width:min(32rem,calc(100vw - 2rem))}#bye label{align-items:flex-start;flex-wrap:nowrap}#bye label input{margin-top:.2rem;flex:none}.row.end{justify-content:flex-end}
 #gone{position:fixed;inset:0;z-index:20;background:var(--solid);display:grid;place-content:center;justify-items:center;text-align:center;gap:.8rem;padding:2rem;outline:0}#gone[hidden]{display:none}#gone img{width:9rem}#gone h1{font:900 2.2rem/1.25 "MP Title",serif}#gone p{color:var(--dim);max-width:34rem;font-size:1.05rem;line-height:1.6;overflow-wrap:anywhere}
@@ -418,6 +419,7 @@ body{display:flex;flex-direction:column}
       <div class="card cell"><h2 data-l="keyboard"></h2><p data-l="keyboard_hint"></p><div class="do"><input type="checkbox" id="kbd" data-la="keyboard"></div></div>
       <div class="card cell w2"><h2 data-l="edges"></h2><p data-l="edges_hint"></p><div class="do"><label class="row"><span data-l="edge_top"></span><input type="number" id="top-in" min="0" max="200"></label><label class="row"><span data-l="edge_right"></span><input type="number" id="right-in" min="0" max="400"></label><button id="arrange" data-l="arrange"></button></div></div>
       <div class="card cell"><h2 data-l="perm_title"></h2><p data-l="perm_hint"></p><div class="do"><ul class="lamps" id="lamps"></ul></div></div>
+      <div class="card cell wide" id="upcard" hidden><div><h2 data-l="up_title"></h2><p id="upsay" role="status"></p><div class="prog" id="upbar" hidden><i></i></div></div><div class="do"><button id="upnotes" class="quiet" data-l="up_notes" hidden></button><button id="upstop" data-l="cancel" hidden></button><button id="upgo"></button></div></div>
       <div class="card cell wide" id="appcard" hidden><div><h2 data-l="app_title"></h2><p data-l="app_hint"></p></div><div class="do"><button id="apprestart" data-l="app_restart"></button><button id="appquit" data-l="app_quit"></button><button id="appremove" class="danger" data-l="uninstall"></button></div></div>
     </section>
   </div>
@@ -491,6 +493,7 @@ function render(){
   if(!apps[appPick]){const l=Object.keys(apps);let kept="";try{kept=localStorage.getItem("app")||""}catch{}
     appPick=l.find(a=>a===kept)||l.find(a=>/bluestacks/i.test(a))||l.sort((a,b)=>apps[b]-apps[a])[0]||""}
   if(changed("apps",[apps,appPick]))document.querySelectorAll(".apps").forEach(s=>s.replaceChildren(...Object.keys(apps).sort().map(a=>el("option",{value:a,textContent:t("opt",{name:a,len:apps[a]}),selected:a===appPick}))));
+  if(S.update&&changed("update",[S.lang,S.update]))drawUpdate(S.update);
   const list=shown().sort((a,b)=>a.id-b.id),jobs=Object.fromEntries(S.jobs.map(j=>[j.win,j]));
   if(changed("found",[S.lang,appPick,apps[appPick]]))$("#found").textContent=apps[appPick]?t("home_found",{name:appPick,n:apps[appPick]}):t("no_windows");
   drawWins(list,jobs);drawTargets(list);drawRec(rec,list);drawPlan(list);drawPlans();drawAI(list);
@@ -894,6 +897,16 @@ function finish(title,text){ended=true;$("#gone h1").textContent=title;$("#gone 
 $("#appquit").onclick=run(async()=>{await api("app/quit");finish(t("gone_quit"),t("gone_quit_text"))});
 $("#apprestart").onclick=$("#permrestart").onclick=run(async()=>{await api("app/restart");finish(t("gone_restart"),t("gone_restart_text"))});
 $("#goneclose").onclick=run(()=>api("app/quit"));
+/* Updates: the menu of the app and the button in Settings do the same */
+$("#upcard").hidden=!I.app;
+const update=d=>run(async()=>{await api("app/update",{do:d});await poll()});
+function showUpdate(){go("settings");const c=$("#upcard");c.scrollIntoView({block:"center"});c.classList.add("look-here");setTimeout(()=>c.classList.remove("look-here"),2500);poll()}
+function drawUpdate(u){const at=u.step,busy=at==="check"||at==="load",more=at==="found"||at==="ready",p={v:u.version,size:u.size?Math.round(u.size/1e6)+" MB":"",percent:u.percent};
+  $("#upsay").replaceChildren(t("up_now",{v:u.now})+(u.error||t({"":"up_idle",check:"up_checking",newest:"up_newest",found:"up_found",load:"up_loading",ready:"up_ready"}[at],p)));
+  $("#upbar").hidden=at!=="load";$("#upbar i").style.width=u.percent+"%";$("#upstop").hidden=at!=="load";$("#upnotes").hidden=!more;
+  const b=$("#upgo");b.hidden=at==="load";b.disabled=busy;b.className=at==="found"?"gold":"";b.textContent=t(at==="found"?"up_get":at==="ready"?"up_again":"up_check");b.onclick=update(more?"install":"check");
+  $("#upnotes").onclick=run(()=>api("app/open",{url:u.page}))}
+$("#upstop").onclick=update("cancel");
 /* The window of the app follows the theme, and does what a browser would do otherwise: open links and copy text */
 let looked="";function tint(){if(I.app!=="window")return;const c=getComputedStyle($("#rail")).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number),th=S?S.opts.theme:document.documentElement.dataset.theme,mode=th==="auto"?"auto":th==="light"?"light":"dark",k=mode+c;
   if(k!==looked){looked=k;api("app/look",{color:c,mode}).catch(()=>{})}}
@@ -947,7 +960,7 @@ for(const k of ["theme","font","scale"])document.querySelectorAll(`#${k} button`
 $("#lang").replaceChildren(...Object.entries(I.langs).map(([c,n])=>el("option",{value:c,textContent:n,selected:c===I.lang})));
 function useLang(lang,text){I.lang=lang;I.text=text;paint();const keep=last.hitN;for(const k in last)delete last[k];last.hitN=keep;hintLine();drawSteps();if(P)drawTimes();if(S)drawMix()}
 $("#lang").onchange=run(async e=>{const lang=e.target.value,j=await api("lang",{lang});useLang(lang,j.text);while(polling)await new Promise(r=>setTimeout(r,30));await poll()});
-paint();setLogKind("all");go(location.hash.slice(1)||"home");drawSteps();poll();
+paint();setLogKind("all");if(I.app&&location.hash==="#update")showUpdate();else go(location.hash.slice(1)||"home");drawSteps();poll();
 (function loop(){setTimeout(async()=>{await poll();loop()},S&&(S.sync||S.recording||S.jobs.some(j=>j.state==="running"))?300:700)})();
 </script>
 </body>

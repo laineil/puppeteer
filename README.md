@@ -45,7 +45,9 @@ On an Intel Mac or an older macOS, use [the source code](#run-from-source) inste
 
 ## Update
 
-Download the new installer and open it. It replaces the old version and keeps your scripts, schedules and settings. What changed is in the [changelog](CHANGELOG.md). macOS ties permissions to one exact version, so allow them again afterwards.
+From 2.2.0 on, choose **Check for Updates…** in the Puppeteer menu, or **Check for updates** on the Settings page. If there is a newer version, click **Download and install**. Puppeteer downloads the installer from GitHub, checks the file and opens it.
+
+For an older version, or if GitHub cannot be reached, download the new installer yourself and open it. Either way it replaces the old version and keeps your scripts, schedules and settings. What changed is in the [changelog](CHANGELOG.md). macOS ties permissions to one exact version, so allow them again afterwards.
 
 ## Uninstall
 
@@ -233,7 +235,7 @@ Choose a language in Settings. To add one, copy `puppeteer/locales/en.json`, nam
 
 - In foreground mode, the tool checks before every click that the spot really belongs to the target window. If it is covered, nothing is clicked and the log says so.
 - Typing is not synced or recorded unless you turn it on in Settings. When on, what you type is saved in the script file, so turn it off before entering a password.
-- The panel only accepts connections from this computer. Nothing is sent to the internet except what you let the AI agent see.
+- The panel only accepts connections from this computer. Nothing is sent to the internet except what you let the AI agent see. GitHub is only asked for a newer version when you click the button.
 - What you told the AI is stored in `ai-notes.json` in the same folder, and is only sent to the service you chose, along with a task.
 - Scripts are stored in `~/Library/Application Support/Puppeteer`, one JSON file each, and survive updates.
 
