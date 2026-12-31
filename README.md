@@ -47,7 +47,7 @@ On an Intel Mac or an older macOS, use [the source code](#run-from-source) inste
 
 From 2.2.0 on, choose **Check for Updates…** in the Puppeteer menu, or **Check for updates** on the Settings page. If there is a newer version, click **Download and install**. Puppeteer downloads the installer from GitHub, checks the file and opens it.
 
-For an older version, or if GitHub cannot be reached, download the new installer yourself and open it. Either way it replaces the old version and keeps your scripts, schedules and settings. What changed is in the [changelog](CHANGELOG.md). macOS ties permissions to one exact version, so allow them again afterwards.
+For an older version, or if GitHub cannot be reached, download the new installer yourself and open it. Either way it replaces the old version and keeps your scripts, schedules and settings. What changed is in the [changelog](CHANGELOG.md). From 2.4.0 on, macOS keeps the permissions when you update. Only after updating from 2.2.0 or older do they have to be allowed once more.
 
 ## Uninstall
 
@@ -76,7 +76,7 @@ Use the bar on the left to switch pages. Each feature lives on its own page, and
 | Page | What it has |
 |---|---|
 | Home | What the tool does, with shortcuts to each feature |
-| Sync | One card per window. The golden crown is the main window, colored gems follow, dark ones do not. Click a card to toggle following |
+| Sync | One card per window. The golden crown is the main window, colored gems follow, dark ones do not. Click a card to toggle following. Split them into groups with a main window each |
 | Record | Choose a window and record a new script. Click **Show steps** to see each one |
 | Scripts | Keep scripts in folders, pick windows to run in, watch progress, and open the steps when you want to adjust them |
 | Combine | Join several scripts into one |
@@ -121,6 +121,21 @@ The tool tries three background methods and one foreground method in turn. It st
 ## Sync
 
 Click **Start sync** or press `Control + Option + S`. Clicks, drags and scrolling in the main window now happen in every following window.
+
+### Groups
+
+Split the windows into groups that sync separately, for example four windows of one account set and four of another:
+
+1. Set up the first group as usual: a main window and the ones that follow.
+2. Click **Add group**, then choose a main window and followers for it. Windows that belong to another group carry its number.
+3. Click **Start sync**. It turns on every group. What you do in a main window only happens in its own group.
+
+- Click a group at the top to show and change it. A window is in one group at a time; choosing it in another group moves it there.
+- With several groups, **The rest follow group n** adds the windows without a group, and **Unfollow all in group n** leaves the other groups alone. **Clear all groups** starts over.
+- **Side by side** arranges the group you are looking at.
+- **Minimize group n** sends its windows to the Dock together, and **Open group n** brings them back. **Minimize all groups** does it for every group. Windows in the Dock are not synced, and windows that are running a script stay open.
+
+With many windows open, swipe the cards sideways, drag them with the mouse, or use the arrows.
 
 ## Record and run scripts
 

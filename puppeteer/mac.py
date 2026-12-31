@@ -63,6 +63,7 @@ class MacBackend:
         self._hold = None
         self._fast = True
         self._seen, self._far, self._far_lock = set(), (-9.0, set(), []), threading.Lock()
+        self._docked: List[Win] = []                    # known windows that are minimized or hidden
         self._src = Q.CGEventSourceCreate(Q.kCGEventSourceStateHIDSystemState)
         self._tap = None
         self._me = os.getpid()
@@ -104,12 +105,15 @@ class MacBackend:
             self._seen |= here
             lost = self._seen - here
             if not lost:
+                self._docked = []
                 return out
             when, asked, far = self._far
             if time.monotonic() - when > 1.5 or lost - asked:
                 every = {int(d["kCGWindowNumber"]): d for d in self._info(Q.kCGWindowListOptionAll)}
                 self._seen &= here | set(every)         # closed for good
-                far = [w for w in (self._window(every[i], True) for i in lost if i in every) if w and not self._parked(w)]
+                gone = [w for w in (self._window(every[i], True) for i in lost if i in every) if w]
+                docked = {w.id for w in gone if self._parked(w)}
+                far, self._docked = [w for w in gone if w.id not in docked], [w for w in gone if w.id in docked]
                 self._far = (time.monotonic(), lost, far)
             return out + [w for w in far if w.id in lost]
 
@@ -142,6 +146,37 @@ class MacBackend:
             return not err and bool(small)
         except Exception:
             return False
+
+    def docked(self) -> List[Win]:
+        """Minimized and hidden windows, as of the last look at the windows."""
+        with self._far_lock:
+            return list(self._docked)
+
+    def park(self, win: Win) -> bool:
+        """Minimize a window to the Dock. Windows on another desktop cannot be reached."""
+        w = self._ax_window(AX.AXUIElementCreateApplication(win.pid), win)
+        if w is None:
+            return False
+        AX.AXUIElementSetAttributeValue(w, "AXMinimized", True)
+        with self._far_lock:
+            self._far = (-9.0, set(), [])
+        return True
+
+    def _find_docked(self) -> None:
+        """Windows that were minimized before this program started were never on screen, so look for them once."""
+        found = set()
+        for d in self._info(Q.kCGWindowListOptionAll):
+            w = self._window(d, True)
+            ra = w and not w.own and AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(w.pid)
+            if not ra or ra.activationPolicy() != AppKit.NSApplicationActivationPolicyRegular or w.id in self._seen:
+                continue
+            ax = self._ax_window(AX.AXUIElementCreateApplication(w.pid), w)
+            if ax is not None:
+                err, small = AX.AXUIElementCopyAttributeValue(ax, "AXMinimized", None)
+                if not err and small:
+                    found.add(w.id)
+        with self._far_lock:
+            self._seen |= found
 
     def reopen(self, win: Win) -> bool:
         """Show a window again that was hidden or minimized to the Dock. False means that it was closed."""
@@ -374,6 +409,7 @@ class MacBackend:
     # ---------- listening ----------
     def start(self, feed: Callable[[dict], None]) -> None:
         threading.Thread(target=self._listen, args=(feed,), daemon=True).start()
+        threading.Thread(target=self._find_docked, daemon=True).start()
 
     def _listen(self, feed: Callable[[dict], None]) -> None:
         kinds = {}

@@ -1,6 +1,12 @@
 #!/bin/sh
 # Quit the version that is running and remove it, so no old file stays behind. Scripts and settings are not in the app.
 APP="${2:-/Applications}/Puppeteer.app"
+REGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+ME=$(/usr/bin/stat -f %Su /dev/console)
 /usr/bin/pkill -f "$APP/Contents/MacOS/Puppeteer" 2>/dev/null && /bin/sleep 1
+# macOS remembers names of apps. Make it forget this one, or the Dock goes on showing the name of the old version
+if [ -d "$APP" ] && [ -n "$ME" ] && [ "$ME" != root ] && [ "$ME" != loginwindow ]; then
+    /bin/launchctl asuser "$(/usr/bin/id -u "$ME")" /usr/bin/sudo -u "$ME" "$REGISTER" -u "$APP" >/dev/null 2>&1
+fi
 /bin/rm -rf "$APP"
 exit 0

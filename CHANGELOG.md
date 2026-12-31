@@ -4,6 +4,27 @@
 
 What changed in each version, newest first. Only the newest version is maintained.
 
+## 2.4.0 (2026-12-31)
+
+**Added**
+
+- Groups on the Sync page. Split the windows into up to nine groups. Each one has its own main window, and only that group follows it. Start sync turns on all of them together.
+- With several groups, the buttons for following and unfollowing say which group they change, and **Clear all groups** starts over.
+- Minimize the windows of a group, or of all groups, to the Dock with one click and open them again the same way. **Side by side** opens them first when needed.
+- With many windows open, swipe the cards on the Sync page sideways, drag them with the mouse, or use the arrows.
+- A complete menu bar: Settings, Restart and Uninstall in the Puppeteer menu, and new Control, Go and Help menus with shortcuts.
+
+**Changed**
+
+- Permissions survive updates. The app is now signed with a fixed certificate, so macOS recognizes the next version as the same app. Allow them one last time after updating to 2.4.0.
+- The window to record is now chosen separately, so recording no longer changes the main window for syncing.
+- Clicking a card makes it the main window when none is chosen yet.
+
+**Fixed**
+
+- The Dock could go on showing the Chinese name of an older version.
+- Window names were cut off on small cards.
+
 ## 2.2.0 (2026-12-31)
 
 **Added**

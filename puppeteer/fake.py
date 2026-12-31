@@ -57,6 +57,14 @@ class FakeBackend:
             self.dock[wid] = next(w for w in self.wins if w.id == wid)
             self.wins = [w for w in self.wins if w.id != wid]
 
+    def docked(self):
+        with self.lock:
+            return list(self.dock.values())
+
+    def park(self, win):
+        self.minimize(win.id)
+        return True
+
     def reopen(self, win):
         with self.lock:
             back = self.dock.pop(win.id, None)

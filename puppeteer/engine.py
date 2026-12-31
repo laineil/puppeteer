@@ -53,8 +53,10 @@ class Engine:
         self.b = backend
         self.store = store
         self.lock = threading.RLock()
-        self.master: Optional[int] = None
-        self.followers: List[int] = []
+        # Each group has a main window and the ones that follow it. A window is in one group at most.
+        # The panel shows and changes one group at a time; master and followers are those of that group
+        self.groups: List[dict] = [{"id": 1, "master": None, "followers": []}]
+        self._at = self._group_n = 1
         self.sync = False
         self.opts = {"mode": "background", "recipe": RECIPES[0], "keyboard": False,
                      "top": 28, "right": 0, "tested": False, "steps": False, "awake": False, "lang": "", "fast": [],
@@ -74,6 +76,7 @@ class Engine:
         self._hits = deque(maxlen=30)
         self._hit_n = 0
         self.recording: Optional[dict] = None
+        self._record_win: Optional[int] = None          # window to record, or None for the main window
         self.last_recorded: Optional[str] = None
         self.last_named = False
         self.record_folder = ""         # folder that new recordings go into
@@ -97,6 +100,36 @@ class Engine:
         self.sched.awake()
 
     # ---------- helpers ----------
+    @property
+    def group(self) -> dict:
+        return self._group(self._at)
+
+    @property
+    def master(self) -> Optional[int]:
+        return self.group["master"]
+
+    @property
+    def followers(self) -> List[int]:
+        return self.group["followers"]
+
+    def _group(self, gid: int) -> dict:
+        for g in self.groups:
+            if g["id"] == gid:
+                return g
+        raise KeyError(T("err.no_group"))
+
+    def _led_by(self, wid: int) -> Optional[dict]:
+        """The group that follows this window."""
+        return next((g for g in self.groups if g["master"] == wid and g["followers"]), None)
+
+    def _grouped(self) -> set:
+        """Every window of every group."""
+        return {i for g in self.groups for i in [g["master"], *g["followers"]] if i is not None}
+
+    @property
+    def record_win(self) -> Optional[int]:
+        return self.master if self._record_win is None else self._record_win
+
     @property
     def lang(self) -> str:
         return self.opts["lang"] or self._system_lang
@@ -155,9 +188,9 @@ class Engine:
     def _follow_cursor(self) -> None:
         x, y = self.b.cursor()
         top = next((w for w in self.recent() if not w.away and w.contains(x, y)), None)
-        if not top or top.id != self.master or not self.inset.inside(top, x, y):
+        if not top or not self._led_by(top.id) or not self.inset.inside(top, x, y):
             return
-        targets = self._targets()
+        targets = self._targets(top.id)
         self.b.prepare(targets, 0.8)
         t, hx, hy = self._hover
         if (x, y) == (hx, hy) and time.monotonic() - t < 0.4:
@@ -248,12 +281,16 @@ class Engine:
             except ValueError as e:
                 self.say(reason(e), "warn")
 
+    def _counts(self, wid: int) -> bool:
+        """Is this window used right now: as a main window while syncing, or as the one that is recorded?"""
+        return bool(self.sync and self._led_by(wid) or self.recording and wid == self.record_win)
+
     def _master_hit(self, x: float, y: float) -> Optional[Win]:
-        """Counts only if the click is really on the main window's app area, not on its title bar or on a window covering it."""
+        """Counts only if the click is really on the app area of a main window, not on its title bar or on a window covering it."""
         for w in self.recent():                         # front to back
             if not w.away and w.contains(x, y):
-                if w.id != self.master:
-                    if w.id in self.followers or self.recording:
+                if not self._counts(w.id):
+                    if self.recording or w.id in self._grouped():
                         self._explain(T("log.not_master", name=w.title or w.app))
                     return None
                 if not self.inset.inside(w, x, y):
@@ -267,9 +304,9 @@ class Engine:
             self._missed = time.monotonic()
             self.say(text, "warn")
 
-    def _targets(self) -> List[Win]:
-        ids = set(self.followers) - {self.master}
-        return [w for w in self.recent() if w.id in ids]
+    def _targets(self, master: int) -> List[Win]:
+        g = self._led_by(master)
+        return [w for w in self.recent() if w.id in g["followers"]] if g else []
 
     def _live(self) -> bool:
         return self.sync and self.opts["mode"] == "background"
@@ -281,7 +318,7 @@ class Engine:
             return
         rx, ry = self.inset.to_rel(w, ev["x"], ev["y"])
         g = {"win": w, "t0": ev["t"], "button": ev.get("button", 0),
-             "points": [[0.0, rx, ry]], "live": self._targets() if self._live() else [], "ms": 0}
+             "points": [[0.0, rx, ry]], "live": self._targets(w.id) if self._live() else [], "ms": 0}
         at = [(t,) + self.inset.to_abs(t, rx, ry) for t in g["live"]]
         with self._post_lock:
             self._gesture = g
@@ -324,15 +361,17 @@ class Engine:
             self.b.post_mouse(t, "up", *self.inset.to_abs(t, rx, ry), g["button"])
         step = {"type": "gesture", "points": self._thin(g["points"]), "button": g["button"]}
         ids = [w.id for w in g["live"]]
-        if self.sync and self.opts["mode"] == "foreground":
-            ids = [w.id for w in self._targets()]
+        leads = self._led_by(g["win"].id)
+        if self.sync and leads and self.opts["mode"] == "foreground":
+            ids = [w.id for w in self._targets(g["win"].id)]
             self._fg_queue.put((self._fg_epoch, step, ids, g["win"].id))
-        if self.sync:
+        if self.sync and leads:
             self._sent += 1
             self._hit(g["win"], *step["points"][0][1:], ids + [g["win"].id])
-            self.say(T("log.sent_ms" if g["live"] else "log.sent", x=int(step["points"][0][1] * 100),
-                       y=int(step["points"][0][2] * 100), n=len(ids), ms=round(g["ms"])))
-        self._record(step, g["t0"], ev["t"])
+            said = T("log.sent_ms" if g["live"] else "log.sent", x=int(step["points"][0][1] * 100),
+                     y=int(step["points"][0][2] * 100), n=len(ids), ms=round(g["ms"]))
+            self.say(T("log.pair", a=T("ui.group_n", n=self.groups.index(leads) + 1), b=said) if len(self.groups) > 1 else said)
+        self._record(step, g["t0"], ev["t"], g["win"].id)
 
     @staticmethod
     def _thin(points: List[list]) -> List[list]:
@@ -349,27 +388,29 @@ class Engine:
         rx, ry = self.inset.to_rel(w, ev["x"], ev["y"])
         step = {"type": "scroll", "x": rx, "y": ry, "dx": ev["dx"], "dy": ev["dy"]}
         if self._live():
-            self.b.prepare(self._targets())
-            for t in self._targets():
+            targets = self._targets(w.id)
+            self.b.prepare(targets)
+            for t in targets:
                 self.b.post_scroll(t, *self.inset.to_abs(t, rx, ry), ev["dx"], ev["dy"])
-        elif self.sync:
-            self._fg_queue.put((self._fg_epoch, step, [t.id for t in self._targets()], w.id))
-        self._record(step, ev["t"], ev["t"])
+        elif self.sync and self._led_by(w.id):
+            self._fg_queue.put((self._fg_epoch, step, [t.id for t in self._targets(w.id)], w.id))
+        self._record(step, ev["t"], ev["t"], w.id)
 
     def _key(self, ev: dict) -> None:
         # Needs fresh data: right after a window switch, stale data would send keys to the wrong place
         wins = self.windows()
-        if not wins or wins[0].away or wins[0].id != self.master:       # only keys typed into the main window
+        if not wins or wins[0].away or not self._counts(wins[0].id):        # only keys typed into a main window
             return
+        wid = wins[0].id
         if self._live():
-            for t in self._targets():
+            for t in self._targets(wid):
                 self.b.post_key(t, ev["code"], ev["down"], ev["flags"])
         if not ev["down"]:
             return
         step = {"type": "key", "code": ev["code"], "flags": ev["flags"]}
-        if self.sync and self.opts["mode"] == "foreground":
-            self._fg_queue.put((self._fg_epoch, step, [t.id for t in self._targets()], self.master))
-        self._record(step, ev["t"], ev["t"])
+        if self.sync and self._led_by(wid) and self.opts["mode"] == "foreground":
+            self._fg_queue.put((self._fg_epoch, step, [t.id for t in self._targets(wid)], wid))
+        self._record(step, ev["t"], ev["t"], wid)
 
     # ---------- delivery ----------
     def _perform(self, wid: int, step: dict, mode: str, stop: threading.Event,
@@ -482,13 +523,56 @@ class Engine:
                 self._fg_queue.task_done()
 
     # ---------- settings ----------
-    def select(self, master: Optional[int], followers: List[int]) -> None:
+    MAX_GROUPS = 9
+
+    def select(self, master: Optional[int], followers: List[int], group: Optional[int] = None) -> None:
+        """Set the windows of a group. A window that was in another group leaves it."""
         with self.lock:
-            self.master = master
-            self.followers = [f for f in followers if f != master]
-            if self.sync and (master is None or not self.followers):
-                self.sync = False
-                self.say(T("log.sync_none"), "warn")
+            mine = self._group(self._at if group is None else group)
+            taken = {master, *followers}
+            for g in self.groups:
+                if g is mine:
+                    continue
+                g["followers"] = [f for f in g["followers"] if f not in taken]
+                if g["master"] in taken:                # the next one takes over, so the group goes on working
+                    g["master"] = g["followers"].pop(0) if g["followers"] else None
+            mine["master"], mine["followers"] = master, [f for f in dict.fromkeys(followers) if f != master]
+            self._check_sync()
+
+    def _check_sync(self) -> None:
+        if self.sync and not any(self._led_by(g["master"]) for g in self.groups):
+            self.sync = False
+            self.say(T("log.sync_none"), "warn")
+
+    def add_group(self) -> int:
+        """Start a new group and show it. An empty one is used before another is made."""
+        with self.lock:
+            free = next((g for g in self.groups if g["master"] is None and not g["followers"]), None)
+            if free is None:
+                if len(self.groups) >= self.MAX_GROUPS:
+                    raise ValueError(T("err.groups_full", n=self.MAX_GROUPS))
+                self._group_n += 1
+                free = {"id": self._group_n, "master": None, "followers": []}
+                self.groups.append(free)
+            self._at = free["id"]
+            return self._at
+
+    def use_group(self, gid: int) -> None:
+        with self.lock:
+            self._at = self._group(gid)["id"]
+
+    def remove_group(self, gid: int) -> None:
+        """Its windows are free again. The last group is only emptied."""
+        with self.lock:
+            g = self._group(gid)
+            if len(self.groups) == 1:
+                g["master"], g["followers"] = None, []
+            else:
+                at = self.groups.index(g)
+                self.groups.remove(g)
+                if self._at == gid:
+                    self._at = self.groups[min(at, len(self.groups) - 1)]["id"]
+            self._check_sync()
 
     def set_opts(self, new: dict, save: bool = True) -> None:
         with self.lock:
@@ -525,32 +609,45 @@ class Engine:
                 with open(self._opts_path, "w", encoding="utf-8") as f:
                     json.dump(self.opts, f, ensure_ascii=False)
 
+    def clear_groups(self) -> None:
+        """Start over with one empty group."""
+        with self.lock:
+            self.groups[:] = [{"id": self._at, "master": None, "followers": []}]
+            self._check_sync()
+
     def set_sync(self, on: bool) -> None:
         with self.lock:
-            if on and self.master is None:
-                raise ValueError(T("err.pick_main"))
-            if on and not self.followers:
-                raise ValueError(T("err.pick_follower"))
+            ready = [g for g in self.groups if g["master"] is not None and g["followers"]]
+            if on and not ready:
+                raise ValueError(T("err.pick_main" if self.master is None else "err.pick_follower"))
             if on == self.sync:
                 return
             self.sync = on
             self._fg_epoch += 1
-        self.say(T("log.sync_on", n=len(self.followers)) if on else T("log.sync_off"))
+        n = sum(len(g["followers"]) for g in ready)
+        self.say(T("log.sync_off") if not on else T("log.sync_on", n=n) if len(ready) == 1 else T("log.sync_on_groups", g=len(ready), n=n))
 
     # ---------- recording ----------
     def start_recording(self) -> None:
         with self.lock:
-            if self.master is None:
+            if self.record_win is None:
                 raise ValueError(T("err.rec_pick_main"))
             if self.recording:
                 return
             self.recording = {"steps": [], "last": None, "start": time.time()}
         self.say(T("log.rec_start"))
 
-    def _record(self, step: dict, t0: float, t1: float) -> None:
+    def record_from(self, wid: Optional[int]) -> None:
+        """Choose the window to record. The groups for syncing stay as they are."""
+        with self.lock:
+            if self.recording:
+                raise ValueError(T("err.rec_running"))
+            self._record_win = wid
+
+    def _record(self, step: dict, t0: float, t1: float, wid: int) -> None:
         with self.lock:
             r = self.recording
-            if not r:
+            if not r or wid != self.record_win:
                 return
             s = dict(step)
             s["delay"] = 0 if r["last"] is None else max(0, t0 - r["last"])
@@ -967,12 +1064,60 @@ class Engine:
         else:
             self.say(text)
 
+    # ---------- minimize to the Dock and open again ----------
+    def _in_dock(self) -> Dict[int, Win]:
+        here = {w.id for w in self.windows()}
+        return {w.id: w for w in self.b.docked() if w.id not in here}
+
+    def _all_at_once(self, do, wins: List[Win], there: bool) -> List[Win]:
+        """Do something with several windows together, since each app takes its time. Returns those where it did not work."""
+        jobs = [threading.Thread(target=do, args=(w,), daemon=True) for w in wins]
+        for j in jobs:
+            j.start()
+        end = time.monotonic() + 4
+        for j in jobs:
+            j.join(max(0, end - time.monotonic()))
+        while True:
+            here = {w.id for w in self.windows() if not w.away}
+            left = [w for w in wins if (w.id in here) != there]
+            if not left or time.monotonic() > end:
+                return left
+            time.sleep(0.1)
+
+    def any_open(self) -> bool:
+        """Is any window of any group open? Otherwise they are all in the Dock."""
+        return bool(self._grouped() & {w.id for w in self.recent()})
+
+    def to_dock(self, ids: List[int]) -> None:
+        wins = [w for w in self.windows() if w.id in ids and not w.own]
+        busy = {i for i, j in self.jobs.items() if j["state"] == "running"}     # a script would only open it again
+        todo = [w for w in wins if w.id not in busy and not w.away]
+        left = self._all_at_once(self.b.park, todo, False)
+        done, skipped = len(todo) - len(left), sum(w.id in busy for w in wins)
+        left += [w for w in wins if w.away and w.id not in busy]
+        if done or not (left or skipped):
+            self.say(T("log.to_dock", n=done))
+        if skipped:
+            self.say(T("log.dock_busy", n=skipped), "warn")
+        if left:
+            self.say(T("log.dock_failed", n=len(left), list=", ".join(w.title or w.app for w in left)), "warn")
+
+    def from_dock(self, ids: List[int]) -> None:
+        todo = [w for i, w in self._in_dock().items() if i in ids]
+        left = self._all_at_once(self.b.reopen, todo, True)
+        if len(todo) > len(left) or not left:
+            self.say(T("log.from_dock", n=len(todo) - len(left)))
+        if left:
+            self.say(T("log.open_failed", n=len(left), list=", ".join(w.title or w.app for w in left)), "warn")
+
     # ---------- side by side: games and panel all visible, nothing covered ----------
     PANEL_MIN, PANEL_MAX = 560, 980
     PANEL_LEAST = 480                                   # the smallest size of the panel's own window
 
     def dock(self) -> None:
         ids = ([self.master] if self.master else []) + self.followers
+        if set(ids) & set(self._in_dock()):                 # they have to be open to stand side by side
+            self.from_dock(ids)
         wins = self.windows()
         games = [w for i in ids for w in wins if w.id == i]
         if not games:
@@ -1016,7 +1161,7 @@ class Engine:
 
     def full_speed(self, on: Optional[bool] = None) -> Optional[bool]:
         """Keep the chosen app at full speed when covered. The panel asks often, so the answer is cached."""
-        ids = set(self.followers) | {self.master}
+        ids = self._grouped()
         pids = tuple(sorted({w.pid for w in self.recent(0.5) if w.id in ids}))
         if on is not None or getattr(self, "_speed", (None, None))[0] != pids:
             self._speed = (pids, self.b.full_speed(pids, on) if pids else None)
@@ -1055,7 +1200,9 @@ class Engine:
             self.record_folder = ""
         lat = sorted(self._lat)
         speed = self.full_speed()
-        used = set(self.followers) | {self.master}
+        used, here = self._grouped(), {w.id for w in wins}
+        if self._record_win is not None and not self.recording and all(w.id != self._record_win for w in wins):
+            self._record_win = None                     # that window is gone, so go back to the main one
         schedules = self.sched.state(wins)
         with self.lock:
             data = {
@@ -1064,8 +1211,10 @@ class Engine:
                              "w": round(w.w), "h": round(w.h),
                              "away": w.away, "covered": self._covered(wins, i) if w.id in used else 0}
                             for i, w in enumerate(wins) if not w.own],
+                "docked": [{"id": w.id, "app": w.app, "title": w.title, "docked": True} for w in self.b.docked() if w.id not in here],
                 "latency": [round(lat[len(lat) // 2]), round(lat[-1])] if lat else None,
-                "master": self.master, "followers": self.followers, "sync": self.sync,
+                "master": self.master, "followers": self.followers, "sync": self.sync, "group": self._at,
+                "groups": [dict(g, followers=list(g["followers"])) for g in self.groups], "record_win": self.record_win,
                 "opts": dict(self.opts),
                 "recording": None if not self.recording else
                 {"count": len(self.recording["steps"]), "start": self.recording["start"],

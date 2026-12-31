@@ -67,6 +67,8 @@ def main() -> int:
         print("This tool controls windows on macOS only. Add --demo to try the panel.")
         return 1
     else:
+        if app.BUNDLE:
+            app.renew_permissions(a.data or data_folder())
         from .mac import MacBackend
         backend = MacBackend()
     port = a.port

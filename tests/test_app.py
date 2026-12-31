@@ -1,7 +1,10 @@
 """The installed app: starting without a terminal, quitting and removing itself. macOS parts are stand-ins."""
+import hashlib
+import importlib.util
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import threading
@@ -166,7 +169,7 @@ def cocoa(monkeypatch):
     """Just enough of macOS to run the window code."""
     log, kit, found, web, helper = [], types.ModuleType("AppKit"), types.ModuleType("Foundation"), types.ModuleType("WebKit"), types.ModuleType("AppHelper")
     rect = types.SimpleNamespace(size=types.SimpleNamespace(width=1240, height=840), origin=types.SimpleNamespace(x=0, y=0))
-    app_ = Any("app", log)
+    app_ = Any("app", log, currentEvent=lambda: None)
     box = Any("box", log, bounds=lambda: rect)
     win = Any("win", log, contentView=lambda: box, isMiniaturized=lambda: True, delegate=lambda: "delegate")
     for n in ("NSMenu", "NSMenuItem", "NSAppearance", "NSColor", "NSPasteboard"):
@@ -175,7 +178,7 @@ def cocoa(monkeypatch):
     kit.NSWindow = types.SimpleNamespace(alloc=lambda: types.SimpleNamespace(initWithContentRect_styleMask_backing_defer_=lambda *a: (log.append(("win", "init", a)), win)[1]))
     kit.NSScreen = types.SimpleNamespace(screens=lambda: [types.SimpleNamespace(frame=lambda: types.SimpleNamespace(size=types.SimpleNamespace(height=1080)))])
     kit.NSView = type("NSView", (), {"alloc": classmethod(lambda c: c()), "initWithFrame_": lambda s, r: s, "setAutoresizingMask_": lambda s, m: None})
-    for n, v in dict(NSApplicationActivationPolicyRegular=0, NSTerminateNow=1, NSWindowStyleMaskTitled=1, NSWindowStyleMaskClosable=2,
+    for n, v in dict(NSApplicationActivationPolicyRegular=0, NSTerminateNow=1, NSEventTypeKeyDown=10, NSWindowStyleMaskTitled=1, NSWindowStyleMaskClosable=2,
                      NSWindowStyleMaskMiniaturizable=4, NSWindowStyleMaskResizable=8, NSWindowStyleMaskFullSizeContentView=32768, NSBackingStoreBuffered=2,
                      NSWindowTitleHidden=1, NSViewWidthSizable=2, NSViewHeightSizable=16, NSViewMinYMargin=8, NSModalResponseOK=1, NSPasteboardTypeString="text").items():
         setattr(kit, n, v)
@@ -202,9 +205,9 @@ def test_the_app_has_its_own_window(mac, cocoa, monkeypatch):
     assert window.exists() and cocoa.did("loadRequest_") == [("http://x/",)] and cocoa.log[-1][1] == "run" and opened == []
     assert cocoa.did("init")[0][1] == 32783 and ("app", "setActivationPolicy_", (0,)) in cocoa.log
     actions = [a[1] for a in cocoa.did("initWithTitle_action_keyEquivalent_")]
-    assert {"terminate:", "copy:", "paste:", "selectAll:", "performClose:", "showPanel:"} <= set(actions)
+    assert {"terminate:", "copy:", "paste:", "selectAll:", "performClose:", "hideOtherApplications:", "choose:"} <= set(actions)
     d = cocoa.did("setDelegate_")[0][0]
-    for again in (lambda: d.applicationDidFinishLaunching_(None), lambda: d.applicationShouldHandleReopen_hasVisibleWindows_(None, False), lambda: d.showPanel_(None)):
+    for again in (lambda: d.applicationDidFinishLaunching_(None), lambda: d.applicationShouldHandleReopen_hasVisibleWindows_(None, False), lambda: d.choose_(entry("show"))):
         cocoa.log.clear()
         again()
         assert cocoa.did("makeKeyAndOrderFront_") and cocoa.did("deminiaturize_")
@@ -232,8 +235,114 @@ def test_a_panel_that_does_not_load_opens_in_the_browser(mac, cocoa, monkeypatch
     assert window.exists() and opened == []
     failed(-1022)                                                             # blocked by macOS
     assert not window.exists() and opened == ["http://x/"] and cocoa.did("orderOut_")
-    d.showPanel_(None)
+    d.choose_(entry("show"))
     assert opened == ["http://x/"] * 2
+
+
+def entry(does):
+    """A menu item of our own."""
+    said = types.SimpleNamespace(title=None)
+    said.representedObject, said.setTitle_ = (lambda: does), (lambda t: setattr(said, "title", t))
+    return said
+
+
+def test_every_menu_command_reaches_the_panel(mac, cocoa, monkeypatch):
+    panel = open(os.path.join(ROOT, "puppeteer", "panel.html"), encoding="utf-8").read()
+    buttons = dict(re.findall(r'(\w+):\["\w+","#(\w+)"\]', re.search(r"const MENU=\{(.*?)\};", panel).group(1)))
+    opened, ran, stopped = [], [], threading.Event()
+    monkeypatch.setattr(app, "open_url", opened.append)
+    monkeypatch.setattr(app.subprocess, "Popen", lambda cmd, **k: ran.append(cmd))
+    monkeypatch.setattr(mac.e, "stop_all", stopped.set)
+    monkeypatch.setattr(update.updater, "check", lambda: None)
+    app.serve(mac.e, "http://x/")
+    d = cocoa.did("setDelegate_")[0][0]
+    own = [i[1] for _, items in window.MENUS for i in items if i and not i[1].endswith(":")]
+    assert [x for x in set(own) if own.count(x) > 1] == ["page:settings"] and set(app.WHERE) <= set(own)
+    scripts = lambda: [a[0] for a in cocoa.did("evaluateJavaScript_completionHandler_")]
+    for does in own:
+        n = len(scripts()), len(opened), len(ran)
+        d.choose_(entry(does))
+        if does in buttons:
+            assert scripts()[-1] == 'menuDo("%s")' % does and 'id="%s"' % buttons[does] in panel
+        elif does.startswith("page:"):
+            assert scripts()[-1] == 'go("%s")' % does[5:] and 'data-p="%s"' % does[5:] in panel
+        else:
+            assert does in ("update", "stop", "show") or (len(opened), len(ran)) != n[1:], does
+    assert stopped.wait(2) and ran == [["/usr/bin/open", "-R", app.LOG]]
+    assert opened == [app.HUB + "blob/master/README.md", app.HUB + "blob/master/CHANGELOG.md", app.HUB + "issues"]
+    mac.e.set_opts({"lang": "zh-TW"})
+    d.choose_(entry("guide"))
+    assert opened[-1].endswith("README.zh-TW.md") and os.path.exists(os.path.join(ROOT, "README.zh-TW.md"))
+    window.drop()                                                             # in the browser it only opens the right page
+    for does in own:
+        d.choose_(entry(does))
+    assert {"http://x/#sync", "http://x/#rec", "http://x/#ai", "http://x/#settings", "http://x/#update"} <= set(opened)
+
+
+def test_menu_items_say_what_they_will_do(mac, cocoa):
+    app.serve(mac.e, "http://x/")
+    d, item = cocoa.did("setDelegate_")[0][0], entry("sync")
+    said = []
+    for on in (False, True):
+        mac.e.sync = on
+        assert d.validateMenuItem_(item) is True
+        said.append(item.title)
+    assert said == ["Start sync", "Stop sync"]
+    mac.e.sync = False
+    assert d.validateMenuItem_(entry("unfollow")) is True
+    follow, leave = entry("follow"), entry("unfollow")
+    assert d.validateMenuItem_(follow) and d.validateMenuItem_(leave) and (follow.title, leave.title) == ("All follow", "Unfollow all")
+    mac.e.add_group()
+    assert d.validateMenuItem_(follow) and not d.validateMenuItem_(leave)     # the new group is empty, and the names say which one it is
+    assert (follow.title, leave.title) == ("The rest follow group 2", "Unfollow all in group 2")
+
+
+def test_a_shortcut_that_works_everywhere_is_not_done_twice(mac, cocoa):
+    app.serve(mac.e, "http://x/")
+    d = cocoa.did("setDelegate_")[0][0]
+    event = types.SimpleNamespace(type=lambda: 10, modifierFlags=lambda: window.CONTROL | window.OPTION | 256)
+    cocoa.app.currentEvent = lambda: event
+    d.choose_(entry("sync"))
+    assert cocoa.did("evaluateJavaScript_completionHandler_") == []           # the hotkey has already done it
+    mac.e.b.permissions = lambda: {"input": False}
+    d.choose_(entry("sync"))                                                  # hotkeys are not allowed, so the menu has to
+    event.type = lambda: 2
+    mac.e.b.permissions = lambda: {"input": True}
+    d.choose_(entry("sync"))                                                  # chosen with the mouse
+    assert cocoa.did("evaluateJavaScript_completionHandler_") == [('menuDo("sync")', None)] * 2
+
+
+def test_permissions_are_only_cleared_when_macos_does_not_know_the_app_any_more(mac, monkeypatch):
+    info = os.path.join(mac.bundle, "Contents", "Info.plist")
+    os.makedirs(os.path.dirname(info))
+    open(info, "w").close()
+    asked = []
+
+    def start(version, built, trusted):
+        monkeypatch.setattr(app, "__version__", version)
+        os.utime(info, (built, built))
+        mac.ran.clear()
+        said = app.renew_permissions(mac.data, lambda: (asked.append(1), trusted)[1], mac.run)
+        assert mac.ran == ([["/usr/bin/tccutil", "reset", "All", app.BUNDLE_ID]] if said else [])
+        return said
+    assert start("2.3.0", 100, False)                                         # the first start, or an update with another signature
+    assert not start("2.3.0", 100, False) and len(asked) == 1                 # still not allowed: leave the entries alone
+    assert not start("2.4.0", 200, True)                                      # an update that macOS recognizes keeps them
+    assert start("2.4.0", 300, False)                                         # the same version built again without the certificate
+    assert len(mac.e.store.list()) == 1                                       # the note is not taken for a script
+
+
+def test_the_signature_is_the_same_for_every_version():
+    """The rule must say: this ID and this certificate. Compared with what Apple's format looks like."""
+    spec = importlib.util.spec_from_file_location("build", os.path.join(ROOT, "packaging", "build.py"))
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    der = b"pretend certificate"
+    rule = build.requirement("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n" + ssl.DER_cert_to_PEM_cert(der))
+    name = app.BUNDLE_ID.encode()
+    assert rule[:12] == b"\xfa\xde\x0c\x00" + len(rule).to_bytes(4, "big") + b"\0\0\0\1" and len(rule) % 4 == 0
+    assert rule[12:24] == b"\0\0\0\6\0\0\0\2" + len(name).to_bytes(4, "big") and name in rule
+    assert rule.endswith(b"\0\0\0\4\0\0\0\0\0\0\0\x14" + hashlib.sha1(der).digest())
 
 
 def test_updates_from_the_menu_and_from_the_panel(mac, cocoa, monkeypatch):
@@ -242,12 +351,12 @@ def test_updates_from_the_menu_and_from_the_panel(mac, cocoa, monkeypatch):
         monkeypatch.setattr(u, n, lambda n=n: did.append(n))
     monkeypatch.setattr(app, "open_url", opened.append)
     app.serve(mac.e, "http://x/")
-    assert ("Check for Updates\u2026", "checkUpdate:", "") in cocoa.did("initWithTitle_action_keyEquivalent_")
+    assert ("Check for Updates\u2026", "choose:", "") in cocoa.did("initWithTitle_action_keyEquivalent_")
     d = cocoa.did("setDelegate_")[0][0]
-    d.checkUpdate_(None)
+    d.choose_(entry("update"))
     assert did == ["check"] and cocoa.did("evaluateJavaScript_completionHandler_") == [("showUpdate()", None)] and opened == []
     window.drop()
-    d.checkUpdate_(None)                                                      # without a window the browser shows it
+    d.choose_(entry("update"))                                                      # without a window the browser shows it
     assert did == ["check"] * 2 and opened == ["http://x/#update"]
     srv = make_server(mac.e, 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -303,7 +412,7 @@ def test_what_the_panel_asks_of_its_window(mac, cocoa, monkeypatch, tmp_path):
     assert json.loads(call(srv, "api/app/import", {})) == {"macro": None}
 
     call(srv, "api/lang", {"lang": "zh-TW"})
-    assert cocoa.did("setTitle_")[-1] != ("Puppeteer",)
+    assert cocoa.did("setTitle_")[-1] == ("Puppeteer",) and cocoa.did("initWithTitle_action_keyEquivalent_")[-1][0] != "Show Log File in Finder"
     assert json.loads(call(srv, "api/app/uninstall", {"scripts": False})) == {"left": [], "stay": True}
     d = cocoa.did("setDelegate_")[0][0]
     assert "quit" not in opened and d.applicationShouldTerminateAfterLastWindowClosed_(None)      # the last page stays until it is closed
@@ -362,7 +471,9 @@ def test_a_crash_is_shown(capsys):
 
 def test_installer_and_program_agree():
     read = lambda f: open(os.path.join(ROOT, "packaging", f), encoding="utf-8").read()
-    assert 'ID = "%s"' % app.BUNDLE_ID in read("build.py") and "reset All %s " % app.BUNDLE_ID in read("postinstall")
+    assert 'ID = "%s"' % app.BUNDLE_ID in read("build.py") and '"$REGISTER" -f "$APP"' in read("postinstall")
+    assert not any("tccutil" in read(f) for f in ("preinstall", "postinstall"))      # an update must not take permissions away
+    assert "signing/" in open(os.path.join(ROOT, ".gitignore"), encoding="utf-8").read().split()
     pinned = re.findall(r"^([\w-]+)==\S+ --hash=sha256:[0-9a-f]{64}$", read("requirements.txt"), re.M)
     needed = re.findall(r"^([\w-]+)", open(os.path.join(ROOT, "requirements.txt"), encoding="utf-8").read(), re.M)
     assert {n.lower() for n in needed} <= set(pinned)

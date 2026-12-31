@@ -37,7 +37,19 @@ def make_server(engine: Engine, port: int) -> ThreadingHTTPServer:
     def api(path: str, d: dict):
         e = engine
         if path == "select":
-            e.select(d.get("master"), [int(x) for x in d.get("followers", [])])
+            e.select(d.get("master"), [int(x) for x in d.get("followers", [])], d.get("group"))
+        elif path == "group/add":
+            e.add_group()
+        elif path == "group/use":
+            e.use_group(d["id"])
+        elif path == "group/remove":
+            e.remove_group(d["id"])
+        elif path == "group/clear":
+            e.clear_groups()
+        elif path in ("windows/park", "windows/open"):
+            (e.to_dock if path == "windows/park" else e.from_dock)([int(x) for x in d["ids"]])
+        elif path == "record/window":
+            e.record_from(d.get("id"))
         elif path == "opts":
             e.set_opts(d)
         elif path == "lang":

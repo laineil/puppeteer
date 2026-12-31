@@ -6,6 +6,7 @@ app, which is how this program knows that it was not started with start.sh.
 from __future__ import annotations
 
 import http.client
+import json
 import os
 import re
 import shutil
@@ -17,7 +18,7 @@ import time
 import traceback
 from typing import Callable, List
 
-from . import window
+from . import __version__, window
 from .i18n import T
 
 BUNDLE = os.environ.get("PUPPETEER_APP") or ""          # /Applications/Puppeteer.app, or empty when run from source
@@ -32,6 +33,18 @@ LEFTOVERS = ("~/Library/Logs/Puppeteer.log", "~/Library/Logs/Puppeteer.old.log",
              "~/Library/Saved Application State/%s.savedState" % BUNDLE_ID)
 
 
+HUB = "https://github.com/laineil/puppeteer/"
+PAGES = {"guide": (HUB + "blob/master/README.md", HUB + "blob/master/README.zh-TW.md"),
+         "news": (HUB + "blob/master/CHANGELOG.md", HUB + "blob/master/CHANGELOG.zh-TW.md"),
+         "report": (HUB + "issues",) * 2}
+# With several groups these say which one they are about
+NAMES = {"follow": ("ui.all_follow", "ui.group_rest"), "unfollow": ("ui.no_follow", "ui.group_leave"),
+         "todock": ("ui.to_dock", "ui.group_to_dock"), "fromdock": ("ui.from_dock", "ui.group_from_dock")}
+HOTKEYS = ("sync", "rec", "stop")
+WHERE = {"update": "update", "sync": "sync", "follow": "sync", "unfollow": "sync", "dock": "sync", "todock": "sync", "fromdock": "sync", "alldock": "sync",
+         "rec": "rec", "restart": "settings", "uninstall": "settings"}
+
+
 # ---------- start ----------
 def prepare() -> None:
     """Without a terminal nobody would see the output, so it goes to a log file."""
@@ -42,6 +55,31 @@ def prepare() -> None:
     for k in [k for k in os.environ if k.startswith("PYTHON")]:     # meant for this program, not for tools it starts
         del os.environ[k]
     threading.Thread(target=shell_path, daemon=True).start()
+
+
+def renew_permissions(folder: str, trusted: Callable = None, run: Callable = None) -> bool:
+    """macOS ties permissions to the signature of the app. When an update has another signature, the old entries
+    still look allowed but do nothing. Clear them then, so that they can be allowed again. Returns whether that was needed.
+    """
+    note, info = os.path.join(folder, "last-start.txt"), os.path.join(BUNDLE, "Contents", "Info.plist")
+    now = "%s %d" % (__version__, os.path.getmtime(info) if os.path.exists(info) else 0)
+    try:
+        with open(note, encoding="utf-8") as f:
+            if f.read() == now:
+                return False
+    except OSError:
+        pass
+    if trusted is None:
+        from ApplicationServices import AXIsProcessTrusted as trusted
+    lost = not trusted()
+    if lost:
+        try:
+            (run or subprocess.run)(["/usr/bin/tccutil", "reset", "All", BUNDLE_ID], capture_output=True, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            traceback.print_exc()
+    with open(note, "w", encoding="utf-8") as f:
+        f.write(now)
+    return lost
 
 
 def shell_path() -> None:
@@ -136,6 +174,12 @@ def serve(engine, url: str, show: bool = True) -> None:
     def panel():
         window.show() if window.exists() else open_url(url)
 
+    def by_key() -> bool:
+        """Was it chosen with its shortcut, and not with the mouse?"""
+        e = AppKit.NSApplication.sharedApplication().currentEvent()
+        held = window.CONTROL | window.OPTION
+        return e is not None and e.type() == AppKit.NSEventTypeKeyDown and e.modifierFlags() & held == held
+
     class PuppeteerDelegate(NSObject):
         def applicationDidFinishLaunching_(self, note):
             if show:
@@ -152,16 +196,47 @@ def serve(engine, url: str, show: bool = True) -> None:
             engine.stop_all()
             return AppKit.NSTerminateNow
 
-        def showPanel_(self, sender):
-            panel()
-
-        def checkUpdate_(self, sender):
-            updater.check()
-            if window.exists():
-                window.show()
-                window.script("showUpdate()")
+        def choose_(self, item):
+            """A command from the menu bar. The panel does what it has a button for, so both always behave the same."""
+            does = str(item.representedObject())
+            if does in HOTKEYS and by_key() and engine.b.permissions()["input"]:
+                return                                  # the shortcut works in every app, so it was already heard
+            if does in PAGES:
+                open_url(PAGES[does][engine.lang == "zh-TW"])
+            elif does == "log":
+                subprocess.Popen(["/usr/bin/open", "-R", LOG])
+            elif does == "stop":
+                threading.Thread(target=engine.stop_all, daemon=True).start()
+            elif not window.exists():
+                if does == "update":
+                    updater.check()
+                page = does[5:] if does.startswith("page:") else WHERE.get(does)
+                open_url(url + "#" + page if page else url)
             else:
-                open_url(url + "#update")
+                window.show()
+                if does == "update":
+                    updater.check()
+                    window.script("showUpdate()")
+                elif does.startswith("page:"):
+                    window.script("go(%s)" % json.dumps(does[5:]))
+                elif does != "show":
+                    window.script("menuDo(%s)" % json.dumps(does))
+
+        def validateMenuItem_(self, item):
+            """Called each time a menu opens, so that its items say what they will do now."""
+            does, lang = str(item.representedObject()), engine.lang
+            if does == "sync":
+                item.setTitle_(T("ui.sync_stop" if engine.sync else "ui.sync_start").to(lang))
+            elif does == "rec":
+                item.setTitle_(T("app.rec_stop" if engine.recording else "ui.rec_start").to(lang))
+            elif does in NAMES:
+                many, n = len(engine.groups) > 1, engine.groups.index(engine.group) + 1
+                item.setTitle_(T(NAMES[does][many], n=n).to(lang))
+                return does != "unfollow" or bool(engine.followers)
+            elif does == "alldock":
+                item.setTitle_(T("ui.all_to_dock" if engine.any_open() else "ui.all_from_dock").to(lang))
+                return len(engine.groups) > 1
+            return True
 
         def webViewWebContentProcessDidTerminate_(self, web):
             window.reload()                             # macOS ended the part that draws the page; draw it again

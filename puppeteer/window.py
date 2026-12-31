@@ -13,11 +13,29 @@ from .i18n import T
 
 SIZE, SMALLEST = (1240, 840), (480, 560)
 BAR = 28                                                # height of the strip at the top that moves the window
-MENUS = (("app.name", (("app.about", "orderFrontStandardAboutPanel:", ""), ("app.update", "checkUpdate:", ""), None, ("app.hide", "hide:", "h"), ("app.quit", "terminate:", "q"))),
-         ("app.edit", (("app.undo", "undo:", "z"), ("app.redo", "redo:", "Z"), None, ("app.cut", "cut:", "x"), ("app.copy", "copy:", "c"),
-                       ("app.paste", "paste:", "v"), ("app.select_all", "selectAll:", "a"))),
-         ("app.window", (("app.show", "showPanel:", "0"), ("app.reload", "reload:", "r"), None, ("app.close", "performClose:", "w"),
-                         ("app.minimize", "performMiniaturize:", "m"), ("app.zoom", "performZoom:", ""))))
+COMMAND, OPTION, CONTROL = 1 << 20, 1 << 19, 1 << 18
+# Title, what it does, key and the keys held with it. Names with a colon are done by macOS itself, the others by choose() in app.py
+MENUS = (
+    ("app.name", (("app.about", "orderFrontStandardAboutPanel:"), ("app.update", "update"), None,
+                  ("app.settings", "page:settings", ",", COMMAND), None,
+                  ("app.hide", "hide:", "h", COMMAND), ("app.hide_others", "hideOtherApplications:", "h", COMMAND | OPTION),
+                  ("app.show_all", "unhideAllApplications:"), None,
+                  ("app.restart", "restart"), ("app.uninstall", "uninstall"), None,
+                  ("app.quit", "terminate:", "q", COMMAND))),
+    ("app.edit", (("app.undo", "undo:", "z", COMMAND), ("app.redo", "redo:", "Z", COMMAND), None,
+                  ("app.cut", "cut:", "x", COMMAND), ("app.copy", "copy:", "c", COMMAND),
+                  ("app.paste", "paste:", "v", COMMAND), ("app.select_all", "selectAll:", "a", COMMAND))),
+    ("app.control", (("ui.sync_start", "sync", "s", CONTROL | OPTION), ("ui.rec_start", "rec", "r", CONTROL | OPTION),
+                     ("ui.stop_all", "stop", "x", CONTROL | OPTION), None,
+                     ("ui.all_follow", "follow"), ("ui.no_follow", "unfollow"), ("ui.dock", "dock"), None,
+                     ("ui.to_dock", "todock"), ("ui.from_dock", "fromdock"), ("ui.all_to_dock", "alldock"))),
+    ("app.go", tuple((title, "page:" + page, str(n), COMMAND) for n, (page, title) in enumerate((
+        ("home", "ui.nav_home"), ("sync", "ui.nav_sync"), ("rec", "ui.nav_rec"), ("scripts", "ui.scripts"), ("mix", "ui.nav_mix"),
+        ("sched", "ui.sched"), ("ai", "ui.ai"), ("log", "ui.log"), ("settings", "ui.settings")), 1))),
+    ("app.window", (("app.show", "show", "0", COMMAND), ("app.reload", "reload:", "r", COMMAND), None,
+                    ("app.close", "performClose:", "w", COMMAND), ("app.minimize", "performMiniaturize:", "m", COMMAND),
+                    ("app.zoom", "performZoom:"))),
+    ("app.help", (("app.guide", "guide"), ("app.news", "news"), ("app.report", "report"), None, ("app.log_file", "log"))))
 _win = _web = None
 ending = False                                          # uninstalled: closing the window ends the program
 
@@ -96,24 +114,32 @@ def relabel(lang: str) -> None:
 
 def menu(lang: str, delegate) -> None:
     import AppKit
-    bar = AppKit.NSMenu.alloc().init()
+    shared, bar = AppKit.NSApplication.sharedApplication(), AppKit.NSMenu.alloc().init()
     for name, items in MENUS:
         one = AppKit.NSMenu.alloc().initWithTitle_(T(name).to(lang))
         for item in items:
             if item is None:
                 one.addItem_(AppKit.NSMenuItem.separatorItem())
                 continue
-            key, action, letter = item
-            entry = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(T(key).to(lang), action, letter)
-            if action in ("showPanel:", "checkUpdate:"):
+            key, does, letter, held = (item + ("", 0))[:4] if len(item) == 2 else item
+            own = not does.endswith(":")
+            entry = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(T(key).to(lang), "choose:" if own else does, letter)
+            if letter:
+                entry.setKeyEquivalentModifierMask_(held)
+            if own:
+                entry.setRepresentedObject_(does)
                 entry.setTarget_(delegate)
-            elif action == "reload:":
+            elif does == "reload:":
                 entry.setTarget_(_web)
             one.addItem_(entry)
+        if name == "app.window":
+            shared.setWindowsMenu_(one)                 # macOS adds its own items, such as the list of windows
+        elif name == "app.help":
+            shared.setHelpMenu_(one)                    # with the field that searches the menus
         slot = AppKit.NSMenuItem.alloc().init()
         slot.setSubmenu_(one)
         bar.addItem_(slot)
-    AppKit.NSApplication.sharedApplication().setMainMenu_(bar)
+    shared.setMainMenu_(bar)
 
 
 def show() -> None:

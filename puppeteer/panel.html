@@ -45,7 +45,7 @@ html[data-font=round]{--font:"MP Round",var(--sys);--title:"MP Round",var(--sys)
 html[data-font=kai]{--font:"MP Kai","Kaiti TC",var(--sys);--title:"MP Kai","Kaiti TC",var(--sys);--tw:700}
 html:is([data-font=round],[data-font=kai]) body{font-synthesis:none}html:is([data-font=round],[data-font=kai]) :is(h1,.brand){font-synthesis:weight}
 html[data-font=serif]{--font:"MP Serif","Songti TC",serif}
-*{box-sizing:border-box;margin:0}[hidden]{display:none!important}ul,ol{list-style:none;padding:0}
+*{box-sizing:border-box;margin:0}[hidden],[hidden]+.why,.lab:has(>button[hidden]){display:none!important}ul,ol{list-style:none;padding:0}
 body{font:1rem/1.5 var(--font);color:var(--ink);background:var(--back);min-height:100vh;display:grid;grid-template-columns:12.5rem minmax(0,1fr)}
 h1,h2{font-family:var(--title);font-weight:var(--tw);line-height:1.15;letter-spacing:.02em}h1{font-size:2.5rem}h2{font-size:1.35rem}
 button,input,select{font:inherit;color:inherit}
@@ -114,9 +114,21 @@ html:lang(en) .say h1{font-size:min(6.4rem,17.5cqw);letter-spacing:.01em;padding
 #how ol li{counter-increment:h;display:flex;gap:.8rem;align-items:center}#how ol li::before{content:counter(h);font:900 2rem/1 "MP Title",serif;color:var(--accent)}#how ul{display:grid;gap:.35rem;margin-top:.8rem}#how ul li{color:var(--dim);font-size:.96rem}
 
 /* ---- sync: one hero card per window. The art is pre-rendered; only text is live ---- */
-#wins{flex:1 1 0;min-height:20rem;display:flex;justify-content:center;align-items:center;gap:clamp(.6rem,2.6vw,3.4rem);overflow:auto hidden;padding:.9rem 1rem}
-:root:not([data-theme=dusk]) #wins{background:var(--back) var(--scene) center 62%/cover no-repeat;border:1px solid var(--line-2);border-radius:var(--card);box-shadow:var(--depth)}
-.hero{position:relative;flex:1 1 0;min-width:6.5rem;max-width:22rem;height:90%;display:flex;flex-direction:column;align-items:center;gap:.6rem}
+#grouprow{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem .7rem;flex:none}#grps{display:contents}#grouprow button:not(.why){font-size:.94rem;padding:.42rem .95rem}#grouprow .quiet{background:var(--chip);border-color:var(--line-2)}#grouprow .quiet:first-of-type{margin-left:auto}
+#grps button{display:flex;align-items:center;gap:.55rem;padding:.42rem 1rem .42rem .5rem;border-radius:2rem;max-width:17rem;background:var(--chip)}#grps button b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}#grps button small{color:var(--dim);font-size:.9em}
+.gn{flex:none;display:grid;place-items:center;min-width:1.65rem;height:1.65rem;border-radius:1rem;background:var(--gc);color:#10141c;font:700 .92rem/1 ui-rounded,system-ui,sans-serif;text-shadow:none}
+#grps button[aria-pressed=true]{border-color:var(--gc);box-shadow:inset 0 0 0 1px var(--gc);background:var(--raised-2)}#grps button.empty b{color:var(--dim);font-weight:400}#hud.live #grps button:not(.empty) .gn{animation:beat 1.4s ease-in-out infinite alternate}@keyframes beat{to{box-shadow:0 0 0 .22rem color-mix(in srgb,var(--gc) 45%,transparent)}}
+.hero.docked .art{filter:grayscale(.55) brightness(.62)}.hero.docked .st{color:#dfe5ee}
+.hero .gn{position:absolute;left:6%;top:5%;z-index:1;box-shadow:0 .15rem .6rem #000a}.hero:not(.other) .gn{display:none}.hero.other .st{color:var(--gc)}
+#winbox{position:relative;flex:1 1 0;min-height:20rem;display:flex}
+#wins{--fade:3.4rem;flex:1;min-width:0;display:flex;align-items:center;gap:clamp(.6rem,2.6vw,3.4rem);overflow:auto hidden;padding:.9rem 1rem;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-user-select:none;user-select:none}
+#wins::-webkit-scrollbar{display:none}#wins>:first-child{margin-left:auto}#wins>:last-child{margin-right:auto}#wins:has(>:nth-child(6)){gap:1rem}
+#wins.more-l,#wins.more-r{--l:0px;--r:0px;-webkit-mask:linear-gradient(90deg,#0000,#000 var(--l),#000 calc(100% - var(--r)),#0000);mask:linear-gradient(90deg,#0000,#000 var(--l),#000 calc(100% - var(--r)),#0000)}#wins.more-l{--l:var(--fade)}#wins.more-r{--r:var(--fade)}
+#wins.pan{cursor:grab}#wins.panning,#wins.panning *{cursor:grabbing!important}
+#winbox>button{position:absolute;top:50%;translate:0 -50%;z-index:3;width:2.7rem;height:2.7rem;padding:0;border-radius:50%;display:grid;place-items:center;box-shadow:0 .3rem 1.2rem #0008}#winbox>button[hidden]{display:none}#winprev{left:.3rem}#winnext{right:.3rem}#winbox>button svg{width:1.2rem;height:1.2rem;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+:root:not([data-theme=dusk]) #winbox{background:var(--back) var(--scene) center 62%/cover no-repeat;border:1px solid var(--line-2);border-radius:var(--card);box-shadow:var(--depth)}
+#wins.tight .ctl{flex-direction:column;flex-wrap:nowrap;gap:.35rem;min-height:4.8rem}
+.hero{position:relative;flex:1 1 0;min-width:8.6rem;max-width:22rem;height:90%;display:flex;flex-direction:column;align-items:center;gap:.6rem}
 .hero.lead{flex-grow:1.14;max-width:26rem;height:100%;z-index:1}
 .slot{flex:1 1 0;min-height:0;width:100%;container-type:size;display:grid;place-items:center}
 .art{position:relative;width:min(100cqw,66.6cqh);aspect-ratio:2/3;container-type:inline-size;background:var(--art) center/contain no-repeat;transition:transform .18s ease-out;cursor:pointer}
@@ -128,6 +140,7 @@ html:lang(en) .say h1{font-size:min(6.4rem,17.5cqw);letter-spacing:.01em;padding
 .nm{font-size:clamp(9px,7.6cqw,1.6rem);line-height:1.15;font-weight:700;max-width:100%;max-height:2.3em;overflow:hidden;overflow-wrap:anywhere}
 .st{font-size:clamp(8px,4.7cqw,1rem);line-height:1.3;color:var(--glow);white-space:nowrap}
 .idle .nm{color:#d5d9df}.idle .st{color:#a5abb5}
+@container (max-width:9.5rem){.plate{top:68.4%;height:16.4%}.nm{flex:none;max-height:none;white-space:nowrap;text-overflow:ellipsis}}
 .prog{width:82%;height:.4rem;border-radius:.3rem;background:#0009;margin-top:.3rem;overflow:hidden}.prog i{display:block;height:100%;background:var(--glow)}
 .hits{position:absolute;inset:7% 11% 33%}
 .hit{position:absolute;width:3.6rem;height:3.6rem;margin:-1.8rem;border-radius:50%;border:.24rem solid #fff;box-shadow:0 0 1rem .2rem var(--glow),inset 0 0 .8rem var(--glow);animation:hit .55s ease-out both;pointer-events:none}
@@ -313,7 +326,7 @@ body{display:flex;flex-direction:column}
 #rail [data-go]{flex:1 1 auto;flex-direction:column;gap:.15rem;padding:.45rem .3rem;font-size:.86rem;text-align:center;align-items:center;position:relative}#rail [data-go].on::after{position:absolute;right:.5rem;top:.45rem;margin:0}
 .foot{flex:1 1 4.6rem;margin:0;padding:0;align-content:stretch}#stopall{padding:.3rem .5rem;font-size:.86rem;height:100%;line-height:1.25}
 #hud{flex:1;min-height:0}.page{padding:1rem 1rem 1.2rem;gap:1rem}h1{font-size:1.8rem}.top{align-items:center}.top>div:first-child{flex-basis:12rem}.top p{font-size:.98rem}
-#wins{gap:.7rem;flex:1 0 24rem;padding:.7rem .6rem}#intro{grid-template-columns:minmax(0,1fr);padding:1.4rem 1.5rem;flex:0 0 auto;min-height:0}#intro .fan{height:15rem;order:-1}#feats{grid-template-columns:repeat(2,minmax(0,1fr))}#feats button{padding:.8rem .9rem;gap:.8rem}#feats img{width:3.6rem;height:3.6rem;margin:0}#how{grid-template-columns:minmax(0,1fr)}#how ol{grid-template-columns:minmax(0,1fr)}.hero{gap:.4rem;min-width:5.6rem}.slot{flex:0 1 auto;aspect-ratio:2/3}#wins{align-items:center}.hero,.hero.lead{height:auto}.ctl{flex-direction:column;gap:.35rem;min-height:4.6rem}.ctl span{padding:.36rem .7rem;font-size:.88rem}
+#winbox{flex:1 0 24rem}#wins{gap:.7rem;padding:.7rem .6rem}#wins:has(>:nth-child(6)){gap:.7rem}#intro{grid-template-columns:minmax(0,1fr);padding:1.4rem 1.5rem;flex:0 0 auto;min-height:0}#intro .fan{height:15rem;order:-1}#feats{grid-template-columns:repeat(2,minmax(0,1fr))}#feats button{padding:.8rem .9rem;gap:.8rem}#feats img{width:3.6rem;height:3.6rem;margin:0}#how{grid-template-columns:minmax(0,1fr)}#how ol{grid-template-columns:minmax(0,1fr)}.hero{gap:.4rem;min-width:6.2rem}.slot{flex:0 1 auto;aspect-ratio:2/3}#wins{align-items:center}.hero,.hero.lead{height:auto}.ctl{flex-direction:column;gap:.35rem;min-height:4.6rem}.ctl span{padding:.36rem .7rem;font-size:.88rem}
 #syncbar{padding:.8rem .9rem;gap:.7rem}#sync{flex:1 1 100%}
 [data-p] .cols{grid-template-columns:minmax(0,1fr)!important}#lib{max-height:15rem}#macros{grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr))}
 #prefs{grid-template-columns:minmax(0,1fr)}.cell.w2{grid-column:auto}#lib{position:static}#rec i{width:7rem;height:7rem}#rec i::after{width:5rem;height:5rem}#rec.on i::after{width:2.6rem;height:2.6rem}.recbox{padding:1.2rem;gap:.8rem}}
@@ -346,8 +359,9 @@ body{display:flex;flex-direction:column}
   </div>
   <div class="page" data-p="sync" hidden>
     <header class="top"><div><h1 data-l="nav_sync"></h1><p id="state" role="status"></p></div><label class="field"><span data-l="app_label"></span><select id="app" class="apps"></select></label></header>
-    <ul id="wins"></ul>
-    <div class="card" id="syncbar"><button id="sync"></button><button id="allfollow" data-l="all_follow" data-h="follow"></button><button id="nofollow" data-l="no_follow" data-h="unfollow"></button><button id="dockbtn" data-h="dock" data-l="dock" data-lt="dock_hint"></button>
+    <div id="grouprow"><div id="grps"></div><button id="groupadd" data-l="group_add" data-h="group"></button><button id="groupdel" class="quiet"></button><button id="groupclear" class="quiet"></button><button id="alldock" class="quiet"></button></div>
+    <div id="winbox"><button id="winprev" data-la="win_prev" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button><ul id="wins"></ul><button id="winnext" data-la="win_next" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button></div>
+    <div class="card" id="syncbar"><button id="sync"></button><button id="allfollow" data-l="all_follow" data-h="follow"></button><button id="nofollow" data-l="no_follow" data-h="unfollow"></button><button id="todock" data-l="to_dock" data-h="to_dock"></button><button id="fromdock" data-l="from_dock" data-h="to_dock" hidden></button><button id="dockbtn" data-h="dock" data-l="dock" data-lt="dock_hint"></button>
       <div class="stats"><div class="stat"><b id="combo-n"></b><span id="combo-l"></span></div><div class="stat"><b id="lat-n"></b><span data-l="delay_ms" data-h="delay"></span></div></div><p id="lastlog"></p></div>
   </div>
   <div class="page" data-p="rec" hidden>
@@ -468,7 +482,24 @@ async function poll(){
   finally{polling=false}}
 
 const nameOf=w=>w.title||w.app+" #"+w.id;
-function shown(){return S.windows.filter(w=>w.app===appPick||w.id===S.master||S.followers.includes(w.id))}
+/* Groups: each has its own main window. The page shows one at a time, S.master and S.followers are those of that one */
+const GROUP=["#f7cb6b","#5fdcb9","#8fb8ff","#ff94b8","#cda6ff","#ffa766","#a6e36c","#7fe0f5","#d5d9e2"],ready=g=>g.master&&g.followers.length;
+const allWins=()=>[...S.windows,...S.docked],groupOf=id=>S.groups.findIndex(g=>g.master===id||g.followers.includes(id)),elsewhere=id=>{const i=groupOf(id);return i>=0&&S.groups[i].id!==S.group},freeWins=()=>S.windows.filter(w=>w.app===appPick&&!elsewhere(w.id)).map(w=>w.id).sort((a,b)=>a-b);
+const groupNo=i=>{const e=el("span",{className:"gn",textContent:i+1});e.style.setProperty("--gc",GROUP[i]);return e};
+let clearArm=0;function drawGroups(){const many=S.groups.length>1,name=g=>{const w=allWins().find(w=>w.id===g.master);return w?nameOf(w):""};
+  if(!changed("groups",[S.lang,S.groups,S.group,S.groups.map(name)]))return;const f=document.activeElement?.id;
+  $("#grps").replaceChildren(...(many?S.groups.map((g,i)=>{const n=name(g),c=g.followers.length,b=el("button",{id:"g-"+g.id,ariaPressed:String(g.id===S.group),className:ready(g)?"":"empty",ariaLabel:t("group_aria",{n:i+1,name:n||t("group_none"),c}),onclick:run(()=>act("group/use",{id:g.id}))},groupNo(i),el("b",{textContent:n||t("group_none")}),c?el("small",{textContent:"+"+c}):"");b.style.setProperty("--gc",GROUP[i]);return b}):[]));
+  $("#groupdel").hidden=$("#groupclear").hidden=!many;if(Date.now()-clearArm>3000)$("#groupclear").textContent=t("group_clear");$("#groupdel").textContent=t("group_del",{n:S.groups.findIndex(g=>g.id===S.group)+1});$("#groupadd").disabled=S.groups.length>=GROUP.length||many&&S.groups.some(g=>!g.master&&!g.followers.length&&g.id===S.group);
+  if(/^g-/.test(f||""))document.getElementById(f)?.focus()}
+/* Minimize and open again: the windows of the shown group, or all of the chosen app when none is in it */
+function dockIds(all){if(all)return S.groups.flatMap(g=>[g.master,...g.followers]).filter(id=>id!=null);const l=[S.master,...S.followers].filter(id=>id!=null);
+  return l.length?l:allWins().filter(w=>w.app===appPick&&!elsewhere(w.id)).map(w=>w.id)}
+const openOf=ids=>S.windows.filter(w=>ids.includes(w.id)).map(w=>w.id),dockedOf=ids=>S.docked.filter(w=>ids.includes(w.id)).map(w=>w.id);
+function drawDock(){const l=dockIds(),o=openOf(l),d=dockedOf(l),all=dockIds(true),ao=openOf(all);if(!changed("dockbar",[S.lang,o,d,S.groups,S.group,ao.length]))return;const many=S.groups.length>1,n=S.groups.findIndex(g=>g.id===S.group)+1;
+  $("#todock").textContent=t(many?"group_to_dock":"to_dock",{n});$("#fromdock").textContent=t(many?"group_from_dock":"from_dock",{n});
+  $("#todock").hidden=!o.length&&d.length>0;$("#todock").disabled=!o.length;$("#fromdock").hidden=!d.length;
+  $("#alldock").hidden=!many||!all.length;$("#alldock").textContent=t(ao.length?"all_to_dock":"all_from_dock")}
+function shown(){return S.windows.filter(w=>w.app===appPick||groupOf(w.id)>=0)}
 function render(){
   const p=S.perms;tint();
   if(changed("perm",[p,S.lang])){
@@ -476,27 +507,31 @@ function render(){
     const miss=[!p.accessibility&&t("perm_ax"),!p.input&&t("perm_input"),!p.screen&&t("perm_screen")].filter(Boolean);
     $("#perm").hidden=!miss.length;$("#askperm").hidden=false;$("#permrestart").hidden=!I.app;
     $("#perm p").textContent=t("perm_missing",{list:miss.join(t("and"))})}
-  const ready=S.master&&S.followers.length,rec=S.recording,busy=S.jobs.some(j=>j.state==="running");
-  if(changed("sync",[S.lang,S.sync,S.master,S.followers,S.opts.mode,S.latency,S.sent])){
+  const able=S.groups.filter(ready).length,rec=S.recording,busy=S.jobs.some(j=>j.state==="running");
+  if(changed("sync",[S.lang,S.sync,S.groups,S.group,S.opts.mode,S.latency,S.sent])){
     $("#hud").classList.toggle("live",S.sync);
-    $("#state").textContent=S.sync?t("sync_status",{n:S.followers.length}):t(ready?"sync_ready":"sync_pick");
+    $("#state").textContent=S.sync?able>1?t("sync_groups",{g:able}):t("sync_status",{n:S.groups.find(ready)?.followers.length||0}):t(ready(S)?"sync_ready":"sync_pick");
     $("#combo-n").textContent=S.sent;$("#combo-l").textContent=t("synced",{n:S.sent});$("#lat-n").textContent=S.latency&&S.opts.mode==="background"?S.latency[0]:"–";
     $("#sync").className=S.sync?"red":"gold";$("#sync").replaceChildren(t(S.sync?"sync_stop":"sync_start"),el("kbd",{textContent:"⌃⌥S"}));
-    $("#sync").disabled=!S.sync&&!ready;$("#nofollow").disabled=!S.followers.length}
+    $("#sync").disabled=!S.sync&&!able}
+  /* With several groups the buttons say which one they are about */
+  const rest=freeWins().filter(id=>id!==S.master&&!S.followers.includes(id)).length;
+  if(changed("oneclick",[S.lang,S.groups,S.group,rest])){const many=S.groups.length>1,n=S.groups.findIndex(g=>g.id===S.group)+1;
+    $("#allfollow").textContent=t(many?"group_rest":"all_follow",{n});$("#allfollow").disabled=!rest;$("#nofollow").textContent=t(many?"group_leave":"no_follow",{n});$("#nofollow").disabled=!S.followers.length}
   const soon=S.schedules.filter(s=>s.next).sort((a,b)=>a.next-b.next)[0];
   const asks=S.agent.runs.filter(r=>r.wait),aiOnNow=S.agent.runs.some(r=>r.state==="running");$("#rail [data-go=ai]").classList.toggle("ask",!!asks.length);
   if(changed("now",[S.lang,S.sync,!!rec,busy,asks.length,aiOnNow,soon&&soon.next,S.schedules.map(s=>s.last&&s.last.state),new Date().getDate()])){
     for(const[k,on]of[["sync",S.sync],["rec",!!rec],["scripts",S.jobs.some(j=>j.state==="running"&&j.mid!=="ai")],["ai",S.agent.runs.some(r=>r.state==="running")],["sched",S.schedules.some(s=>s.last&&["running","waiting"].includes(s.last.state))]])$(`#rail [data-go=${k}]`).classList.toggle("on",on);
     $("#now").textContent=[asks.length&&t("ai_waiting"),S.sync&&t("sync_on"),rec&&t("rec_live"),aiOnNow&&!asks.length&&t("ai_live"),S.jobs.some(j=>j.state==="running"&&j.mid!=="ai")&&t("running")].filter(Boolean).join(t("comma"))||(soon?t("next_at",{at:whenAt(soon.next)}):t("ready"));
     $("#stopall").className=S.sync||rec||busy?"red hot":""}
-  const apps={};S.windows.forEach(w=>apps[w.app]=(apps[w.app]||0)+1);
+  const apps={};allWins().forEach(w=>apps[w.app]=(apps[w.app]||0)+1);
   if(!apps[appPick]){const l=Object.keys(apps);let kept="";try{kept=localStorage.getItem("app")||""}catch{}
     appPick=l.find(a=>a===kept)||l.find(a=>/bluestacks/i.test(a))||l.sort((a,b)=>apps[b]-apps[a])[0]||""}
   if(changed("apps",[apps,appPick]))document.querySelectorAll(".apps").forEach(s=>s.replaceChildren(...Object.keys(apps).sort().map(a=>el("option",{value:a,textContent:t("opt",{name:a,len:apps[a]}),selected:a===appPick}))));
   if(S.update&&changed("update",[S.lang,S.update]))drawUpdate(S.update);
   const list=shown().sort((a,b)=>a.id-b.id),jobs=Object.fromEntries(S.jobs.map(j=>[j.win,j]));
   if(changed("found",[S.lang,appPick,apps[appPick]]))$("#found").textContent=apps[appPick]?t("home_found",{name:appPick,n:apps[appPick]}):t("no_windows");
-  drawWins(list,jobs);drawTargets(list);drawRec(rec,list);drawPlan(list);drawPlans();drawAI(list);
+  drawGroups();drawDock();drawWins([...list,...S.docked.filter(w=>w.app===appPick||groupOf(w.id)>=0)],jobs);drawTargets(list);drawRec(rec,list);drawPlan(list);drawPlans();drawAI(list);
   marks();
   if(changed("detect",S.detect)){const d=S.detect,was=last.dr;last.dr=!!(d&&d.running);hintLine();if(was&&!last.dr&&$("#shot").open)takeShot()}
   if(changed("opts",S.opts)){showSteps();
@@ -540,26 +575,38 @@ function makeCard(id){
   const radio=el("input",{type:"radio",name:"m",id:"m-"+id,onchange:run(()=>makeMain(id))}),
     box=el("input",{type:"checkbox",id:"f-"+id,onchange:run(e=>pick(S.master,e.target.checked?[...S.followers,id]:S.followers.filter(x=>x!==id)))}),
     lr=el("label",{},radio,el("span")),lf=el("label",{},box,el("span"));
-  const art=el("div",{className:"art",onclick:()=>{if(id!==S.master)box.click()}},el("div",{className:"plate"},name,info,prog),hits);
+  const no=el("span",{className:"gn"}),art=el("div",{className:"art",onclick:()=>{if(S.master==null)radio.click();else if(id!==S.master)box.click()}},no,el("div",{className:"plate"},name,info,prog),hits);
   const li=el("li",{className:"hero"},el("div",{className:"slot"},art),el("div",{className:"ctl"},lr,lf));
-  return {li,name,info,bar,prog,hits,radio,box,lr,lf}}
+  return {li,name,info,bar,prog,hits,radio,box,lr,lf,no}}
 const jobText=j=>j.held?j.note:j.state==="running"&&!j.step&&j.starts>S.now+1?j.round>1?t("job_next",{round:j.round+(j.repeat?"/"+j.repeat:""),at:clockOf(j.starts)}):t("job_at",{at:clockOf(j.starts)}):j.state==="running"?t(j.repeat===1?"job_step":"job",{round:j.round+(j.repeat?"/"+j.repeat:""),step:j.step,total:j.total})+(j.where?" "+j.where:"")+(j.note?t("comma")+j.note:""):t("opt",{name:j.macro,len:j.note});
 const jobPart=j=>(j.state==="done"?100:Math.max(0,Math.round((j.step-(j.state==="running"?.5:0))/Math.max(1,j.total)*100)))+"%";
 function drawWins(list,jobs){
-  const rank=w=>w.id===S.master?0:S.followers.includes(w.id)?1:2;
-  list=[...list].sort((a,b)=>rank(a)-rank(b)||a.id-b.id);
+  const rank=w=>w.id===S.master?0:S.followers.includes(w.id)?1:elsewhere(w.id)?3:2;
+  list=[...list].sort((a,b)=>rank(a)-rank(b)||groupOf(a.id)-groupOf(b.id)||a.id-b.id);
   if(list.length>2&&rank(list[0])===0)list.splice(Math.floor((list.length-1)/2),0,list.shift());   // the main card stands in the middle
   for(const id in cards)if(!list.some(w=>w.id==id)){cards[id].li.remove();delete cards[id]}
   if(changed("order",[S.lang,list.map(w=>w.id)])){for(const w of list)cards[w.id]=cards[w.id]||makeCard(w.id);
-    const f=document.activeElement&&document.activeElement.id;$("#wins").replaceChildren(...(list.length?list.map(w=>cards[w.id].li):[el("li",{className:"nowin",textContent:t("no_windows")})]));
-    if(/^[mf]-/.test(f||""))document.getElementById(f)?.focus()}
-  if(changed("wins",[S.lang,list,S.master,S.followers,S.jobs]))for(const w of list){
+    const f=document.activeElement&&document.activeElement.id,at=$("#wins").scrollLeft;$("#wins").replaceChildren(...(list.length?list.map(w=>cards[w.id].li):[el("li",{className:"nowin",textContent:t("no_windows")})]));
+    if(/^[mf]-/.test(f||""))document.getElementById(f)?.focus({preventScroll:true});
+    if(changed("lead",[S.group,S.master])&&cards[S.master])toCard(cards[S.master].li);else $("#wins").scrollLeft=at;winEdges()}
+  if(changed("wins",[S.lang,list,S.groups,S.group,S.jobs]))for(const w of list){
     const m=cards[w.id],j=jobs[w.id],rk=rank(w),name=nameOf(w),busy=j&&j.state==="running";
-    m.li.className="hero "+["lead","follow","idle"][rk];wear(m.li,rk===2?"idle":look(w.id));m.name.textContent=m.name.title=name;
-    m.info.textContent=busy?t("running"):t(["col_main","following","unfollowed"][rk])+(w.away?t("comma")+t("away"):"");
+    const gi=rk===3?groupOf(w.id):0;m.li.className="hero "+["lead","follow","idle","idle other"][rk]+(w.docked?" docked":"");wear(m.li,rk>1?"idle":look(w.id));m.li.style.setProperty("--gc",GROUP[gi]);m.no.textContent=gi+1;m.name.textContent=m.name.title=name;
+    m.info.textContent=busy?t("running"):(rk===3?t(S.groups[gi].master===w.id?"group_main":"group_n",{n:gi+1}):t(["col_main","following","unfollowed"][rk]))+(w.docked?t("comma")+t("docked"):w.away?t("comma")+t("away"):"");
     m.prog.hidden=!busy;if(busy)m.bar.style.width=jobPart(j);
     m.lr.hidden=rk===0;m.lr.lastChild.textContent=t("set_main");m.lf.hidden=rk===0;m.lf.lastChild.textContent=t(rk===1?"following":"col_follow");
     m.radio.checked=rk===0;m.radio.ariaLabel=t("set_main_aria",{name});m.box.checked=rk===1;m.box.ariaLabel=t("follow_aria",{name})}}
+/* More windows than fit: swipe, drag with the mouse, or use the arrows */
+function winEdges(){const w=$("#wins"),box=w.getBoundingClientRect(),l=w.firstElementChild?.getBoundingClientRect().left<box.left-4,r=w.lastElementChild?.getBoundingClientRect().right>box.right+4;   // the cards themselves: their glow reaches further
+  $("#winprev").hidden=!l;$("#winnext").hidden=!r;w.classList.toggle("more-l",l);w.classList.toggle("more-r",r);w.classList.toggle("pan",l||r);
+  const one=w.querySelector(".hero:not(.lead)");w.classList.toggle("tight",!!one&&one.offsetWidth<11.5*parseFloat(getComputedStyle(document.documentElement).fontSize))}
+function toCard(li){const w=$("#wins");w.scrollLeft+=li.getBoundingClientRect().left+li.offsetWidth/2-w.getBoundingClientRect().left-w.clientWidth/2}
+{const w=$("#wins"),by=d=>()=>w.scrollBy({left:d*w.clientWidth*.75,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});let from=null,moved=false;
+  w.onscroll=winEdges;new ResizeObserver(winEdges).observe(w);$("#winprev").onclick=by(-1);$("#winnext").onclick=by(1);
+  w.onpointerdown=e=>{moved=false;if(e.pointerType==="mouse"&&e.button===0&&w.classList.contains("pan"))from={x:e.clientX,at:w.scrollLeft}};
+  w.onpointermove=e=>{if(!from)return;const d=e.clientX-from.x;if(!moved){if(Math.abs(d)<6)return;moved=true;w.setPointerCapture(e.pointerId);w.classList.add("panning")}w.scrollLeft=from.at-d};
+  w.onpointerup=w.onpointercancel=()=>{from=null;w.classList.remove("panning")};
+  w.addEventListener("click",e=>{if(moved){moved=false;e.stopPropagation();e.preventDefault()}},true)}   // a drag must not also choose a window
 /* Windows to run in. Until something is ticked here, follow the group chosen for syncing */
 /* Folders. The names come from the program; which ones are folded is remembered in this browser */
 let shut=[],naming=null;try{shut=JSON.parse(localStorage.getItem("shut"))||[]}catch{}
@@ -637,7 +684,7 @@ function drawTargets(list){const on=chosen(list),jobs=Object.fromEntries(S.jobs.
 /* Synced clicks flash on the cards */
 function marks(){const seen=last.hitN;last.hitN=S.hits.length?S.hits.at(-1).n:0;if(seen===undefined||page!=="sync")return;
   for(const h of S.hits)if(h.n>seen)for(const id of h.w)if(cards[id]){const e=el("div",{className:"hit"});e.style.cssText=`left:${h.x*100}%;top:${h.y*100}%`;cards[id].hits.append(e);setTimeout(()=>e.remove(),620)}}
-const pick=(m,f)=>act("select",{master:m,followers:f.filter(x=>x!==m)});
+const pick=(m,f)=>act("select",{master:m,followers:f.filter(x=>x!==m),group:S.group});
 /* The new main window swaps roles with the old one, so nobody drops out of the group */
 const makeMain=id=>pick(id,S.followers.includes(id)&&S.master?[...S.followers,S.master]:S.followers);
 
@@ -723,11 +770,11 @@ $("#shotclose").onclick=()=>$("#shot").close();$("#shotagain").onclick=run(takeS
 /* ---- record ---- */
 const mini=(list,from=0)=>el("ol",{className:"mini"},...list.map((s,i)=>{const[a,b]=describe(s);return el("li",{},el("span",{className:"n",textContent:from+i+1}),s.type==="wait_image"?el("img",{src:"data:image/png;base64,"+s.image,alt:t("image_alt")}):picture(s),el("span",{},a,b?el("small",{textContent:b}):""))}));
 let choosing=false;
-function drawRec(rec,list){const main=S.windows.find(w=>w.id===S.master),done=!rec&&macro&&macro.id===doneId&&S.macros.some(m=>m.id===doneId);
+function drawRec(rec,list){const main=S.windows.find(w=>w.id===S.record_win),done=!rec&&macro&&macro.id===doneId&&S.macros.some(m=>m.id===doneId);
   // Opening this page is enough to record: the first window is chosen when none is
-  if(page==="rec"&&!main&&!rec&&list.length&&!choosing){choosing=true;pick(list[0].id,S.followers).catch(()=>{}).finally(()=>choosing=false)}
-  if(changed("recwins",[S.lang,!!rec,S.master,list.map(w=>[w.id,nameOf(w)])])){const f=document.activeElement?.id;$("#recwins").disabled=!!rec;
-    $("#recwins .picks").replaceChildren(...(list.length?list.map(w=>{const l=el("label",{},el("input",{type:"radio",name:"rw",id:"r-"+w.id,checked:w.id===S.master,onchange:run(()=>makeMain(w.id))}),el("span",{className:"crest"}),el("b",{textContent:nameOf(w)}));return wear(l,look(w.id))}):[el("p",{className:"hint",textContent:t("no_windows")})]));
+  if(page==="rec"&&!main&&!rec&&list.length&&!choosing){choosing=true;act("record/window",{id:list[0].id}).catch(()=>{}).finally(()=>choosing=false)}
+  if(changed("recwins",[S.lang,!!rec,S.record_win,S.master,list.map(w=>[w.id,nameOf(w)])])){const f=document.activeElement?.id;$("#recwins").disabled=!!rec;
+    $("#recwins .picks").replaceChildren(...(list.length?list.map(w=>{const l=el("label",{},el("input",{type:"radio",name:"rw",id:"r-"+w.id,checked:w.id===S.record_win,onchange:run(()=>act("record/window",{id:w.id}))}),el("span",{className:"crest"}),el("b",{textContent:nameOf(w)}));return wear(l,look(w.id))}):[el("p",{className:"hint",textContent:t("no_windows")})]));
     if(/^r-/.test(f||""))document.getElementById(f)?.focus()}
   const open_=stepsOpen(),bar=text=>el("div",{className:"row"},foldButton(el("button",{id:"recfold",className:"fold"})),el("span",{className:"hint",textContent:text}));
   if(!changed("rec",[S.lang,open_,rec,main&&nameOf(main),done&&[macro.name,macro.steps]]))return;
@@ -907,6 +954,9 @@ function drawUpdate(u){const at=u.step,busy=at==="check"||at==="load",more=at===
   const b=$("#upgo");b.hidden=at==="load";b.disabled=busy;b.className=at==="found"?"gold":"";b.textContent=t(at==="found"?"up_get":at==="ready"?"up_again":"up_check");b.onclick=update(more?"install":"check");
   $("#upnotes").onclick=run(()=>api("app/open",{url:u.page}))}
 $("#upstop").onclick=update("cancel");
+/* The menu bar presses the button that the panel has for the same thing */
+const MENU={sync:["sync","#sync"],rec:["rec","#rec"],follow:["sync","#allfollow"],unfollow:["sync","#nofollow"],dock:["sync","#dockbtn"],todock:["sync","#todock"],fromdock:["sync","#fromdock"],alldock:["sync","#alldock"],restart:["settings","#apprestart"],uninstall:["settings","#appremove"]};
+async function menuDo(k){if(ended||!MENU[k])return;document.querySelectorAll("dialog[open]").forEach(d=>d.close());const[p,q]=MENU[k];go(p);await poll();const b=$(q);if(!b.disabled)b.click()}
 /* The window of the app follows the theme, and does what a browser would do otherwise: open links and copy text */
 let looked="";function tint(){if(I.app!=="window")return;const c=getComputedStyle($("#rail")).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number),th=S?S.opts.theme:document.documentElement.dataset.theme,mode=th==="auto"?"auto":th==="light"?"light":"dark",k=mode+c;
   if(k!==looked){looked=k;api("app/look",{color:c,mode}).catch(()=>{})}}
@@ -918,10 +968,16 @@ $("#byedata").onchange=byeHint;$("#byeno").onclick=()=>$("#bye").close();
 $("#byeok").onclick=run(async()=>{const b=$("#byeok");b.disabled=true;try{const j=await api("app/uninstall",{scripts:$("#byedata").checked});$("#bye").close();
   $("#goneclose").hidden=!j.stay;finish(t(j.left.length?"gone_left":"gone_done"),j.left.length?t("gone_left_text",{list:j.left.join(t("comma"))}):t("gone_done_text"))}finally{b.disabled=false}});
 document.querySelectorAll(".apps").forEach(s=>s.onchange=e=>{appPick=e.target.value;try{localStorage.setItem("app",appPick)}catch{}render()});
-$("#allfollow").onclick=run(()=>{const l=S.windows.filter(w=>w.app===appPick).map(w=>w.id).sort((a,b)=>a-b);return pick(S.master||l[0],l)});
+$("#allfollow").onclick=run(()=>{const l=freeWins();return pick(S.master||l[0],l)});
+$("#groupadd").onclick=run(()=>act("group/add"));$("#groupdel").onclick=run(()=>act("group/remove",{id:S.group}));
+$("#groupclear").onclick=run(()=>{const b=$("#groupclear");if(Date.now()-clearArm>3000){clearArm=Date.now();b.textContent=t("group_clear_again");setTimeout(()=>{if(Date.now()-clearArm>2900)b.textContent=t("group_clear")},3000);return}
+  clearArm=0;return act("group/clear")});
 $("#nofollow").onclick=run(()=>pick(S.master,[]));
+const park=ids=>act("windows/park",{ids}),unpark=ids=>act("windows/open",{ids});
+$("#todock").onclick=run(()=>park(openOf(dockIds())));$("#fromdock").onclick=run(()=>unpark(dockedOf(dockIds())));
+$("#alldock").onclick=run(()=>{const l=dockIds(true),o=openOf(l);return o.length?park(o):unpark(dockedOf(l))});
 $("#arrange").onclick=run(()=>act("arrange"));
-$("#dockbtn").onclick=run(async()=>{if(!S.master){const l=S.windows.filter(w=>w.app===appPick).map(w=>w.id).sort((a,b)=>a-b);if(l.length)await pick(l[0],l)}await act("dock")});
+$("#dockbtn").onclick=run(async()=>{if(!S.master){const l=freeWins();if(l.length)await pick(l[0],l)}await act("dock")});
 $("#speedup").onchange=run(e=>act("fullspeed",{on:e.target.checked}));
 document.querySelectorAll("#mode button").forEach(b=>b.onclick=run(()=>act("opts",{mode:b.dataset.m})));
 $("#awake").onchange=run(e=>act("opts",{awake:e.target.checked}));

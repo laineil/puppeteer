@@ -6,6 +6,13 @@ Works on macOS and on Linux. Needs Python 3.12 (the version that goes into the a
 files must match) with ziglang, pillow and zstandard from pip, plus two programs:
     signing     codesign, part of macOS, or rcodesign (cargo install apple-codesign)
     file list   mkbom, part of macOS, or the one from https://github.com/hogliux/bomutils
+macOS ties the permissions that people allow to the signature of the app. With the certificate and private key in
+signing/identity.pem, or in the file that PUPPETEER_SIGNING_KEY names, every version has the same signature and the
+permissions survive an update. Always use the same file, never publish it, and keep a copy: with a new one everybody has
+to allow the permissions again. Without it the app gets a signature that is different every time.
+    openssl req -x509 -newkey rsa:2048 -nodes -days 7300 -subj "/CN=Puppeteer" -addext extendedKeyUsage=critical,codeSigning \\
+        -addext keyUsage=critical,digitalSignature -addext basicConstraints=critical,CA:FALSE -keyout k.pem -out c.pem
+    cat k.pem c.pem > signing/identity.pem
 Downloads are kept in build/cache and checked against the checksums in runtime.json and requirements.txt.
 """
 from __future__ import annotations
@@ -22,6 +29,7 @@ import plistlib
 import py_compile
 import re
 import shutil
+import ssl
 import stat
 import struct
 import subprocess
@@ -38,6 +46,7 @@ CACHE = os.path.join(BUILD, "cache")
 PYTHON = "3.12"
 ID = "io.github.laineil.puppeteer"
 MIN_MACOS = "13.0"
+SIGNING = os.environ.get("PUPPETEER_SIGNING_KEY") or os.path.join(ROOT, "signing", "identity.pem")
 VERSION = re.search(r'__version__ = "([^"]+)"', open(os.path.join(ROOT, "puppeteer", "__init__.py"), encoding="utf-8").read()).group(1)
 TEXTS = {code: json.load(open(os.path.join(ROOT, "puppeteer", "locales", code + ".json"), encoding="utf-8")) for code in ("en", "zh-TW")}
 MAC_LANG = {"en": "en", "zh-TW": "zh-Hant"}
@@ -205,10 +214,32 @@ def build_app(app: str) -> None:
                 thin(os.path.join(base, f))
     ok = compileall.compile_dir(res, quiet=2, workers=0, stripdir=res, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
     print("Compiled Python files" if ok else "Some files that are never used could not be compiled")
-    if sys.platform == "darwin":
-        subprocess.run(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", app], check=True)
+    sign(app)
+
+
+# ---------- signature ----------
+def requirement(pem: str) -> bytes:
+    """What macOS remembers about the app: this ID and this certificate. In Apple's words
+    identifier "..." and certificate leaf = H"...", in the compiled form that ends up in the signature.
+    """
+    cert = re.search(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", pem, re.S).group(0)
+    data = lambda b: struct.pack(">I", len(b)) + b + b"\0" * (-len(b) % 4)
+    both, name_is, cert_is, leaf = 6, 2, 4, 0
+    rule = struct.pack(">II", both, name_is) + data(ID.encode()) + struct.pack(">II", cert_is, leaf) + data(hashlib.sha1(ssl.PEM_cert_to_DER_cert(cert)).digest())
+    return struct.pack(">III", 0xfade0c00, 12 + len(rule), 1) + rule
+
+
+def sign(app: str) -> None:
+    if os.path.exists(SIGNING):
+        rule = os.path.join(BUILD, "requirement.bin")
+        with open(SIGNING, encoding="ascii") as key, open(rule, "wb") as f:
+            f.write(requirement(key.read()))
+        cmd = [tool("rcodesign"), "sign", "--pem-file", SIGNING, "--timestamp-url", "none", "--code-requirements-file", rule, app]
+        print("Signed with the certificate, permissions survive updates")
     else:
-        subprocess.run([tool("rcodesign"), "sign", app], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cmd = ["/usr/bin/codesign", "--force", "--deep", "--sign", "-", app] if sys.platform == "darwin" else [tool("rcodesign"), "sign", app]
+        print("No certificate in %s, permissions have to be allowed again after this update" % SIGNING)
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 # ---------- the installer ----------
