@@ -49,6 +49,7 @@ KEYCHAIN = "Puppeteer AI"
 
 class MacBackend:
     demo = False
+    settle = 0.6                                        # seconds without a change before a resized window counts as done
     recipes = RECIPES
 
     def __init__(self):

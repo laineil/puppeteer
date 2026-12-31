@@ -4,6 +4,21 @@
 
 What changed in each version, newest first. Only the newest version is maintained.
 
+## 2.1.1 (2026-12-31)
+
+**Added**
+
+- **Unfollow all** on the Sync page, next to **All follow**. It clears every following window in one click and keeps the main window. If syncing is on, it stops.
+
+**Changed**
+
+- The app is called Puppeteer in the Dock, Finder and the menu bar in every system language. The panel still follows the language chosen in Settings.
+
+**Fixed**
+
+- **Side by side** and tiling could leave windows at different sizes when an app refused to get smaller. The real sizes are now checked, and all windows take the smallest size that every one of them accepts. If they do not all fit, they overlap a little and the main window stays fully visible.
+- Windows that moved but answered slowly are no longer reported as windows that could not be moved.
+
 ## 2.0.0 (2026-12-26)
 
 Puppeteer is now a Mac app with its own installer and its own window.

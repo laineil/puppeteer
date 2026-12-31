@@ -13,6 +13,7 @@
  "ui.ask_perm": "Open permission settings",
  "ui.settings": "Settings",
  "ui.all_follow": "All follow",
+ "ui.no_follow": "Unfollow all",
  "ui.arrange": "Tile at equal size",
  "ui.delivery": "Click delivery",
  "ui.background": "Background",
@@ -491,8 +492,9 @@
  "ui.sched_need_every": "The interval must be at least 10 seconds",
  "ui.sched_tight": "The interval is shorter than one run (about {time}), so runs that would overlap are skipped.",
  "ui.help_on": "Help: {name}",
+ "ui.h_unfollow": "No window follows any more. The main window stays the main window.\nIf syncing is on, it stops.",
  "ui.h_follow": "Every other window of the app shown at the top follows the main window.\nTo let only some of them follow, click their cards.",
- "ui.h_dock": "Puts the app windows on the left and this panel on the right, so nothing is covered.\nIf the screen is too small, the windows shrink to fit.",
+ "ui.h_dock": "Puts the app windows on the left and this panel on the right, so nothing is covered.\nIf the screen is too small, the windows shrink to fit.\nSome apps cannot get that small. Then all windows keep the same size and overlap a little, with the main window fully visible.",
  "ui.h_delay": "The time this tool takes from your click until the other windows get it.\nIf the number is small but the picture is slow, the app itself is loading or waiting for the network.",
  "ui.h_target": "The script runs in every window you tick.\nDifferent windows can run different scripts at the same time.",
  "ui.h_repeat": "Set number: stops after that many runs.\nSet time: when the time is up, finishes the current run and stops.\nEndless: goes on until you click Stop.",
@@ -565,9 +567,11 @@
  "log.try_yes": "{way}: screen changed {a}% (normally {b}%), it reacted",
  "log.try_no": "{way}: screen changed {a}% (normally {b}%), no reaction",
  "log.place_failed": {
-  "one": "{n} window could not be moved. Resize it by hand to match",
-  "other": "{n} windows could not be moved. Resize them by hand to match"
+  "one": "{n} window did not follow. Resize it by hand to match: {list}",
+  "other": "{n} windows did not follow. Resize them by hand to match: {list}"
  },
+ "log.docked_tight": "Placed {n} windows side by side. The app cannot get any smaller, so all of them are {w}×{h} and overlap a little",
+ "log.placed_tight": "Tiled {n} windows. The app cannot get any smaller, so all of them are {w}×{h} and overlap a little",
  "log.placed": {
   "one": "Tiled {n} window at {w}×{h}",
   "other": "Tiled {n} windows at {w}×{h}"

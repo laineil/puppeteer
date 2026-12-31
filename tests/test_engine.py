@@ -1,5 +1,6 @@
 import json
 import os
+import threading
 import time
 
 import pytest
@@ -80,6 +81,16 @@ def test_ignores_titlebar_other_window_and_sync_off(env):
     click(e, 120, 70)            # title bar
     click(e, 620, 200)           # another window
     assert all(not v for v in b.got.values())
+
+
+def test_unfollowing_every_window_keeps_the_main_one_and_stops_sync(env):
+    e, b = env
+    e.set_sync(True)
+    main = e.master
+    e.select(main, [])
+    assert (e.master, e.followers, e.sync) == (main, [], False)
+    click(e, 120, 200)
+    assert not any(b.got.values())
 
 
 def test_ignores_click_on_window_covering_master(env):
@@ -539,6 +550,71 @@ def test_dock_fits_users_screen_without_shrinking(tmp_path):
     e.select(101, [102, 103])
     e.dock()
     assert e.win(101).w == 445 and e.win(500).w == 585
+
+
+class Stubborn(FakeBackend):
+    """Windows that do not simply take the size they are given, as seen with BlueStacks."""
+    settle = 0.25
+
+    def __init__(self, smallest, late=0.0, deaf=0):
+        super().__init__(4, 445, 768)
+        self.smallest, self.late, self.deaf, self.order = smallest, late, {w.id: deaf for w in self.wins}, []
+        self.wins.insert(0, Win(500, 1, "Puppeteer", "Puppeteer", 300, 100, 1240, 840, own=True))
+        self.got[500], self.marks[500] = [], []
+
+    def place(self, win, x, y, w, h):
+        if self.deaf.get(win.id):
+            self.deaf[win.id] -= 1
+            return False
+        now = next(w for w in self.wins if w.id == win.id)
+        if not win.own and abs(now.x - win.x) + abs(now.y - win.y) + abs(now.w - win.w) + abs(now.h - win.h) >= 12:
+            return False                                                           # macOS finds a window by where it is now
+        self.order = [i for i in self.order if i != win.id] + [win.id]
+        low_w, low_h = self.smallest.get(win.id, (0, 0))
+        real = (max(w, low_w), max(h, low_h))
+        super().place(win, x, y, *((w, h) if self.late else real))
+        if self.late and real != (w, h):
+            threading.Timer(self.late, super().place, (win, x, y, *real)).start()
+        return True
+
+
+@pytest.mark.parametrize("late", [0, 0.12])
+@pytest.mark.parametrize("deaf", [0, 1])
+def test_dock_keeps_one_size_when_some_windows_refuse_to_shrink(tmp_path, late, deaf):
+    b = Stubborn({i: (400, 686) for i in (101, 103, 104)}, late, deaf)
+    e = Engine(b, MacroStore(str(tmp_path)))
+    e.select(101, [102, 103, 104])
+    e.dock()
+    time.sleep(.2)
+    wins = {w.id: w for w in e.windows()}
+    games, panel = [wins[i] for i in (102, 103, 104, 101)], wins[500]
+    assert {(w.w, w.h) for w in games} == {(400, 686)}
+    assert panel.w == 480 and not any(overlap(w, panel) for w in games)
+    steps = {b.x - a.x for a, b in zip(games, games[1:])}
+    assert min(steps) > 340 and max(steps) - min(steps) <= 1                       # every window shows the same share
+    assert [i for i in b.order if i != 500][-1] == 101 and games[-1].x + 400 <= panel.x        # the main window is on top and whole
+    assert e.log[-1]["level"] != "warn" and "400\u00d7686" in str(e.log[-1]["text"].to("en"))
+
+
+def test_dock_asks_again_when_an_app_did_not_listen(tmp_path):
+    b = Stubborn({}, deaf=2)
+    e = Engine(b, MacroStore(str(tmp_path)))
+    e.select(101, [102, 103, 104])
+    e.dock()
+    games = [w for w in e.windows() if not w.own]
+    assert len({(w.w, w.h) for w in games}) == 1 and games[0].w == 340
+    assert not any(overlap(a, c) for i, a in enumerate(games) for c in games[i + 1:])
+    assert e.log[-1]["level"] != "warn"
+
+
+def test_dock_names_the_window_that_never_follows(tmp_path):
+    b = Stubborn({}, deaf=0)
+    b.deaf[103] = 99
+    e = Engine(b, MacroStore(str(tmp_path)))
+    e.select(101, [102, 103, 104])
+    e.dock()
+    said = e.log[-1]
+    assert said["level"] == "warn" and "Demo 3 (445\u00d7768)" in said["text"].to("en") and "Demo 2" not in said["text"].to("en")
 
 
 def test_dock_without_panel_window_explains(env):

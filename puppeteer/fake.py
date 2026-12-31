@@ -18,6 +18,7 @@ from .native import RECIPES
 
 class FakeBackend:
     demo = True
+    settle = 0.0
     recipes = RECIPES
 
     def __init__(self, n: int = 4, w: int = 480, h: int = 298):

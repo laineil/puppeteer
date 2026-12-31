@@ -188,7 +188,7 @@ def build_app(app: str) -> None:
             "CFBundleIdentifier": ID, "CFBundleName": "Puppeteer", "CFBundleDisplayName": "Puppeteer", "CFBundleExecutable": "Puppeteer",
             "CFBundleIconFile": "Puppeteer", "CFBundlePackageType": "APPL", "CFBundleInfoDictionaryVersion": "6.0",
             "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION, "CFBundleDevelopmentRegion": "en",
-            "CFBundleLocalizations": list(MAC_LANG.values()), "LSHasLocalizedDisplayName": True, "LSMinimumSystemVersion": MIN_MACOS,
+            "CFBundleLocalizations": list(MAC_LANG.values()), "LSMinimumSystemVersion": MIN_MACOS,
             "LSApplicationCategoryType": "public.app-category.utilities", "LSMultipleInstancesProhibited": True, "NSHighResolutionCapable": True,
             # The window shows the panel from this computer over plain http
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True, "NSAllowsArbitraryLoadsInWebContent": True},
@@ -196,9 +196,9 @@ def build_app(app: str) -> None:
             "NSAppleEventsUsageDescription": "Puppeteer asks Finder to move the app to the Trash when you uninstall it."}, f)
     for code, mac in MAC_LANG.items():
         os.makedirs(os.path.join(res, mac + ".lproj"))
-        name, why = TEXTS[code]["ui.title"], TEXTS[code]["app.finder"]
         with open(os.path.join(res, mac + ".lproj", "InfoPlist.strings"), "w", encoding="utf-8") as f:
-            f.write('"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n"NSAppleEventsUsageDescription" = "%s";\n' % (name, name, why))
+            # No translated name here: the Dock, Finder and the menu bar say Puppeteer in every language
+            f.write('"NSAppleEventsUsageDescription" = "%s";\n' % TEXTS[code]["app.finder"])
     for base, _, files in os.walk(res):
         for f in files:
             if is_binary(os.path.join(base, f)):

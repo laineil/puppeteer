@@ -877,6 +877,68 @@ class Engine:
                 self.b.recipe = old["recipe"]
             d["running"] = False
 
+    CLOSE = 3                                           # differences this small, in points, do not matter
+
+    @staticmethod
+    def _spots(n: int, w: float, h: float, room: float, high: float, cols: int):
+        """Offsets for n windows of one size. They only overlap when there is no room, and then as little as possible."""
+        best = None
+        for c in sorted(range(1, n + 1), key=lambda c: c != cols):
+            rows = -(-n // c)
+            dx = min(w, max(0, room - w) / (c - 1)) if c > 1 else w
+            dy = min(h, max(0, high - h) / (rows - 1)) if rows > 1 else h
+            hidden = 2 - dx / w - dy / h
+            if best is None or hidden < best[0] - 1e-6:
+                best = (hidden, c, int(dx), int(dy))
+        hidden, c, dx, dy = best
+        return max(w - dx, h - dy) > Engine.CLOSE + 1, [((i % c) * dx, (i // c) * dy) for i in range(n)]
+
+    def _settled(self, ids) -> Dict[int, Win]:
+        """The windows as they really are, once they stopped changing. Some apps answer late or correct their size afterwards."""
+        look = lambda: {w.id: w for w in self.windows() if w.id in ids}
+        now, end, since = look(), time.monotonic() + 3, time.monotonic()
+        while time.monotonic() - since < self.b.settle and time.monotonic() < end:
+            time.sleep(0.1)
+            last, now = now, look()
+            if any(i not in last or (w.x, w.y, w.w, w.h) != (last[i].x, last[i].y, last[i].w, last[i].h) for i, w in now.items()):
+                since = time.monotonic()
+        return now
+
+    def _line_up(self, wins: List[Win], area, w: int, h: int, cols: int):
+        """Give every window the same size and its own place. Returns (width, height, whether they overlap, windows that did not follow).
+
+        An app may refuse to get that small. Then all windows take the smallest size that every one of them accepts.
+        """
+        sx, sy, room, high = area
+        near = lambda a, b: abs(a - b) <= self.CLOSE
+        real = {v.id: v for v in wins}                  # always the latest frames: macOS finds a window by where it is now
+        real.update((v.id, v) for v in self.windows() if v.id in real)
+        frame = lambda i: (real[i].x, real[i].y, real[i].w, real[i].h)
+        for turn in range(3):
+            tight, spots = self._spots(len(wins), w, h, room, high, cols)
+            # When they overlap, the main window goes last: on top and fully visible
+            order = wins[1:] + wins[:1] if tight else wins
+            goal = {v.id: (sx + dx, sy + dy) for v, (dx, dy) in zip(order, spots)}
+            moved = lambda i: all(map(near, frame(i)[:2], goal[i]))
+            todo, sizes = order, None
+            for again in range(4):
+                for v in todo:
+                    self.b.place(real[v.id], *goal[v.id], w, h)
+                real = {**real, **self._settled(goal)}
+                todo = [v for v in order if not all(map(near, frame(v.id), (*goal[v.id], w, h)))]
+                before, sizes = sizes, {v.id: frame(v.id) for v in todo}
+                if sizes == before and all(moved(i) for i in sizes) or not todo:     # done, or the size is refused for good
+                    break
+            if tight and again:                         # a second try changed which window is on top
+                for v in order:
+                    self.b.place(real[v.id], *goal[v.id], w, h)
+            heard = [v for v in real.values() if moved(v.id)] or list(real.values())  # one that never reacts must not decide the size
+            wide, tall = max(v.w for v in heard), max(v.h for v in heard)
+            if near(wide, w) and near(tall, h) or turn == 2:
+                break
+            w, h = int(round(wide)), int(round(tall))
+        return w, h, tight, [real[v.id] for v in todo]
+
     def arrange(self, cols: int = 0) -> None:
         ids = ([self.master] if self.master else []) + self.followers
         wins = {w.id: w for w in self.windows()}
@@ -896,18 +958,18 @@ class Engine:
             if best is None or k > best[0]:
                 best = (k, c)
         k, c = best
-        w, h = int(base.w * k), int(base.h * k)
-        failed = 0
-        for i, win in enumerate(wins):
-            ok = self.b.place(win, sx + (i % c) * w, sy + (i // c) * h, w, h)
-            failed += 0 if ok else 1
-        if failed:
-            self.say(T("log.place_failed", n=failed), "warn")
+        w, h, tight, off = self._line_up(wins, (sx, sy, sw, sh), int(base.w * k), int(base.h * k), c)
+        self._tell_placed(off, T("log.placed_tight" if tight else "log.placed", n=n, w=w, h=h))
+
+    def _tell_placed(self, off: List[Win], text) -> None:
+        if off:
+            self.say(T("log.place_failed", n=len(off), list=", ".join("%s (%d\u00d7%d)" % (w.title or w.app, w.w, w.h) for w in off)), "warn")
         else:
-            self.say(T("log.placed", n=n, w=w, h=h))
+            self.say(text)
 
     # ---------- side by side: games and panel all visible, nothing covered ----------
     PANEL_MIN, PANEL_MAX = 560, 980
+    PANEL_LEAST = 480                                   # the smallest size of the panel's own window
 
     def dock(self) -> None:
         ids = ([self.master] if self.master else []) + self.followers
@@ -945,13 +1007,12 @@ class Engine:
         if real.w > width + 2:
             k, cols = plan(sw - real.w)
             self.b.place(real, sx + sw - real.w, sy, real.w, sh)
-        w, h = int(base.w * k), int(base.h * k)
-        failed = sum(not self.b.place(g, sx + (i % cols) * w, sy + (i // cols) * h, w, h)
-                     for i, g in enumerate(games))
-        if failed:
-            self.say(T("log.place_failed", n=failed), "warn")
-        else:
-            self.say(T("log.docked", n=len(games)))
+            width = real.w
+        w, h, tight, off = self._line_up(games, (sx, sy, sw - width, sh), int(base.w * k), int(base.h * k), cols)
+        if tight and panel.own and width > self.PANEL_LEAST:    # every bit of room helps now
+            self.b.place(real, sx + sw - self.PANEL_LEAST, sy, self.PANEL_LEAST, sh)
+            w, h, tight, off = self._line_up(games, (sx, sy, sw - self.PANEL_LEAST, sh), w, h, cols)
+        self._tell_placed(off, T("log.docked_tight" if tight else "log.docked", n=len(games), w=w, h=h))
 
     def full_speed(self, on: Optional[bool] = None) -> Optional[bool]:
         """Keep the chosen app at full speed when covered. The panel asks often, so the answer is cached."""
