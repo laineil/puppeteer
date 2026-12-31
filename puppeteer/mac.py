@@ -257,6 +257,11 @@ class MacBackend:
         AX.AXUIElementPerformAction(ax, "AXRaise")
         return err == 0
 
+    def send_back(self, win: Win, idle: bool = False) -> None:
+        """Put the panel behind all other windows. With idle only while Puppeteer is not the app in use."""
+        if win.own:
+            window.back(idle)
+
     def screen_area(self):
         """Usable area of the main screen, without the menu bar and Dock."""
         try:

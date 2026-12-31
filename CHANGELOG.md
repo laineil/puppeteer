@@ -4,6 +4,12 @@
 
 What changed in each version, newest first. Only the newest version is maintained.
 
+## 2.5.0 (2026-12-31)
+
+**Added**
+
+- **Puppeteer behind**, a switch next to **Side by side**. The app windows get the whole screen and Puppeteer goes behind them, so the windows are larger on a small screen. Windows that were made small before grow again. Click an app window, and Puppeteer goes behind it again by itself.
+
 ## 2.4.0 (2026-12-31)
 
 **Added**

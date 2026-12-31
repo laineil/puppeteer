@@ -27,7 +27,7 @@ MENUS = (
                   ("app.paste", "paste:", "v", COMMAND), ("app.select_all", "selectAll:", "a", COMMAND))),
     ("app.control", (("ui.sync_start", "sync", "s", CONTROL | OPTION), ("ui.rec_start", "rec", "r", CONTROL | OPTION),
                      ("ui.stop_all", "stop", "x", CONTROL | OPTION), None,
-                     ("ui.all_follow", "follow"), ("ui.no_follow", "unfollow"), ("ui.dock", "dock"), None,
+                     ("ui.all_follow", "follow"), ("ui.no_follow", "unfollow"), ("ui.dock", "dock"), ("ui.behind", "behind"), None,
                      ("ui.to_dock", "todock"), ("ui.from_dock", "fromdock"), ("ui.all_to_dock", "alldock"))),
     ("app.go", tuple((title, "page:" + page, str(n), COMMAND) for n, (page, title) in enumerate((
         ("home", "ui.nav_home"), ("sync", "ui.nav_sync"), ("rec", "ui.nav_rec"), ("scripts", "ui.scripts"), ("mix", "ui.nav_mix"),
@@ -197,6 +197,17 @@ def move(x: float, y: float, w: float, h: float) -> bool:
     except Exception:
         traceback.print_exc()
         return False
+
+
+def back(idle: bool = False) -> None:
+    """Behind all other windows. With idle only while another app is in use, so that a window that was just called up stays."""
+    def go():
+        import AppKit
+        # A window that was closed or minimized would be opened by this
+        if _win.isVisible() and not (idle and AppKit.NSApplication.sharedApplication().isActive()):
+            _win.orderBack_(None)
+    if exists():
+        on_main(go)
 
 
 def save_file(name: str, data: str) -> Optional[str]:

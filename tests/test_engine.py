@@ -617,6 +617,75 @@ def test_dock_names_the_window_that_never_follows(tmp_path):
     assert said["level"] == "warn" and "Demo 3 (445\u00d7768)" in said["text"].to("en") and "Demo 2" not in said["text"].to("en")
 
 
+class Shaped(Stubborn):
+    """Windows that keep the proportions of their content under a title bar of 28 points, and have a largest size."""
+    def __init__(self, most=9999, **k):
+        super().__init__({}, **k)
+        self.most = most
+
+    def place(self, win, x, y, w, h):
+        if not win.own:
+            w = min(w, self.most)
+            h = round(w * 740 / 445) + 28
+        return super().place(win, x, y, w, h)
+
+
+@pytest.mark.parametrize("n,screen,size", [(4, (0, 38, 1920, 962), None), (2, (0, 38, 1440, 800), None), (3, (0, 25, 1280, 700), None), (1, (0, 38, 1920, 962), None)])
+def test_with_the_panel_behind_the_windows_get_the_whole_screen(tmp_path, n, screen, size):
+    def go(behind):
+        b = Shaped()
+        b.wins = b.wins[:n + 1]
+        b.screen_area = lambda: screen
+        e = Engine(b, MacroStore(str(tmp_path)))
+        e.select(101, [101 + i for i in range(1, n)])
+        e.set_opts({"behind": behind})
+        e.dock()
+        return e, [w for w in e.windows() if not w.own], b.wins[-1]
+    beside = go(False)[1][0].h
+    e, games, last = go(True)
+    x, y, w, h = screen
+    assert len({(v.w, v.h) for v in games}) == 1 and games[0].h >= beside
+    assert games[0].h > beside * 1.05 or n < 3                                # few windows had enough room before
+    assert not any(overlap(a, c) for i, a in enumerate(games) for c in games[i + 1:])
+    assert all(x <= v.x and v.x + v.w <= x + w + 3 and y <= v.y and v.y + v.h <= y + h + 3 for v in games)
+    assert last.own and (last.w, last.h) == (1240, 840) and games[0].id == 101     # the panel keeps its size, the main window is ready for clicks
+    assert e.behind and e.log[-1]["level"] != "warn" and "behind" in e.log[-1]["text"].to("en")
+
+
+def test_windows_made_small_before_grow_again(tmp_path):
+    b = Shaped()
+    e = Engine(b, MacroStore(str(tmp_path)))
+    e.select(101, [102, 103, 104])
+    e.dock()
+    small = e.win(101).h
+    e.set_opts({"behind": True})
+    e.dock()
+    large = e.win(101).h
+    assert large > small * 1.3
+    e.set_opts({"behind": False})
+    e.dock()
+    assert not e.behind and e.win(101).h <= small + 3 and not any(overlap(e.win(500), e.win(i)) for i in (101, 102, 103, 104))
+
+
+def test_windows_with_a_largest_size_stay_equal(tmp_path):
+    b = Shaped(most=460)
+    e = Engine(b, MacroStore(str(tmp_path)))
+    e.select(101, [102])
+    e.set_opts({"behind": True})
+    e.dock()
+    assert {(w.w, w.h) for w in e.windows() if w.id in (101, 102)} == {(460, 793)} and e.log[-1]["level"] != "warn"
+
+
+def test_behind_works_without_a_panel_window_and_is_remembered(tmp_path):
+    e = Engine(FakeBackend(2), MacroStore(str(tmp_path)))
+    e.select(101, [102])
+    e.set_opts({"behind": True})
+    e.dock()                                                                  # the panel is in a browser that shows another tab
+    assert e.behind and e.windows()[0].id == 101
+    again = Engine(FakeBackend(2), MacroStore(str(tmp_path)))
+    assert again.opts["behind"] is True and again.behind is False
+
+
 def test_dock_without_panel_window_explains(env):
     with pytest.raises(ValueError, match="browser window"):
         env[0].dock()

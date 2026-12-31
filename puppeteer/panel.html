@@ -153,7 +153,7 @@ html:lang(en) .say h1{font-size:min(6.4rem,17.5cqw);letter-spacing:.01em;padding
 .ctl input:checked+span{background:var(--jade-bg);border-color:var(--jade);color:var(--jade-ink)}
 .crest{flex:none;width:2.4rem;height:2.4rem;margin:-.3rem 0;background:var(--crest) center/contain no-repeat}
 .nowin{align-self:center;background:var(--panel);border:1px solid var(--line-2);border-radius:1.1rem;padding:2rem 2.6rem;max-width:34rem;text-align:center;font-size:1.1rem}
-#syncbar{display:flex;align-items:center;gap:.8rem .9rem;flex-wrap:wrap;padding:1rem 1.3rem}
+#syncbar{display:flex;align-items:center;gap:.8rem .9rem;flex-wrap:wrap;padding:1rem 1.3rem}#syncbar .sw{align-self:center}
 #sync,.big{white-space:normal;font-size:1.24rem;padding:.8rem 2.1rem;border-radius:.8rem}
 .stats{display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin-left:auto}.stat{display:flex;align-items:baseline;gap:.45rem;color:var(--dim);font-size:.94rem}.stat b{font:900 1.9rem/1 "MP Title",serif;color:var(--ink);font-variant-numeric:tabular-nums}
 #lastlog{flex:1 1 100%;color:var(--dim);font-size:.94rem;border-top:1px solid var(--line);padding-top:.7rem;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}#lastlog[hidden]{display:none}
@@ -361,7 +361,7 @@ body{display:flex;flex-direction:column}
     <header class="top"><div><h1 data-l="nav_sync"></h1><p id="state" role="status"></p></div><label class="field"><span data-l="app_label"></span><select id="app" class="apps"></select></label></header>
     <div id="grouprow"><div id="grps"></div><button id="groupadd" data-l="group_add" data-h="group"></button><button id="groupdel" class="quiet"></button><button id="groupclear" class="quiet"></button><button id="alldock" class="quiet"></button></div>
     <div id="winbox"><button id="winprev" data-la="win_prev" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button><ul id="wins"></ul><button id="winnext" data-la="win_next" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button></div>
-    <div class="card" id="syncbar"><button id="sync"></button><button id="allfollow" data-l="all_follow" data-h="follow"></button><button id="nofollow" data-l="no_follow" data-h="unfollow"></button><button id="todock" data-l="to_dock" data-h="to_dock"></button><button id="fromdock" data-l="from_dock" data-h="to_dock" hidden></button><button id="dockbtn" data-h="dock" data-l="dock" data-lt="dock_hint"></button>
+    <div class="card" id="syncbar"><button id="sync"></button><button id="allfollow" data-l="all_follow" data-h="follow"></button><button id="nofollow" data-l="no_follow" data-h="unfollow"></button><button id="todock" data-l="to_dock" data-h="to_dock"></button><button id="fromdock" data-l="from_dock" data-h="to_dock" hidden></button><button id="dockbtn" data-h="dock" data-l="dock"></button><label class="row sw"><input type="checkbox" id="behind"><span data-l="behind" data-h="behind"></span></label>
       <div class="stats"><div class="stat"><b id="combo-n"></b><span id="combo-l"></span></div><div class="stat"><b id="lat-n"></b><span data-l="delay_ms" data-h="delay"></span></div></div><p id="lastlog"></p></div>
   </div>
   <div class="page" data-p="rec" hidden>
@@ -538,7 +538,7 @@ function render(){
     document.querySelectorAll("#mode button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===S.opts.mode));
     $("#modehint").textContent=S.opts.mode==="background"?t("bg_hint",{k:({window:1,screen:2,plain:3})[S.opts.recipe]})+(S.opts.tested?"":" "+t("bg_untested")):t("fg_hint");
     setTheme(S.opts.theme);for(const k of ["theme","font","scale"]){if(k!=="theme")document.documentElement.dataset[k]=S.opts[k];document.querySelectorAll(`#${k} button`).forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===S.opts[k]))}
-    $("#kbd").checked=S.opts.keyboard;$("#awake").checked=S.opts.awake;$("#top-in").value=S.opts.top;$("#right-in").value=S.opts.right}
+    $("#kbd").checked=S.opts.keyboard;$("#awake").checked=S.opts.awake;$("#behind").checked=S.opts.behind;$("#dockbtn").title=t(S.opts.behind?"over_hint":"dock_hint");$("#top-in").value=S.opts.top;$("#right-in").value=S.opts.right}
   if(changed("fast",S.full_speed)){$("#speedup").checked=!!S.full_speed;$("#speedup").disabled=S.full_speed===null}
   if(changed("macros",[S.lang,S.macros,S.folders,shut,naming,macro&&macro.id])){
     drawFolders();if(!naming)$("#macros").querySelector("[aria-current=true]")?.scrollIntoView({block:"nearest"});
@@ -955,7 +955,7 @@ function drawUpdate(u){const at=u.step,busy=at==="check"||at==="load",more=at===
   $("#upnotes").onclick=run(()=>api("app/open",{url:u.page}))}
 $("#upstop").onclick=update("cancel");
 /* The menu bar presses the button that the panel has for the same thing */
-const MENU={sync:["sync","#sync"],rec:["rec","#rec"],follow:["sync","#allfollow"],unfollow:["sync","#nofollow"],dock:["sync","#dockbtn"],todock:["sync","#todock"],fromdock:["sync","#fromdock"],alldock:["sync","#alldock"],restart:["settings","#apprestart"],uninstall:["settings","#appremove"]};
+const MENU={sync:["sync","#sync"],rec:["rec","#rec"],follow:["sync","#allfollow"],unfollow:["sync","#nofollow"],dock:["sync","#dockbtn"],behind:["sync","#behind"],todock:["sync","#todock"],fromdock:["sync","#fromdock"],alldock:["sync","#alldock"],restart:["settings","#apprestart"],uninstall:["settings","#appremove"]};
 async function menuDo(k){if(ended||!MENU[k])return;document.querySelectorAll("dialog[open]").forEach(d=>d.close());const[p,q]=MENU[k];go(p);await poll();const b=$(q);if(!b.disabled)b.click()}
 /* The window of the app follows the theme, and does what a browser would do otherwise: open links and copy text */
 let looked="";function tint(){if(I.app!=="window")return;const c=getComputedStyle($("#rail")).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number),th=S?S.opts.theme:document.documentElement.dataset.theme,mode=th==="auto"?"auto":th==="light"?"light":"dark",k=mode+c;
@@ -980,6 +980,7 @@ $("#arrange").onclick=run(()=>act("arrange"));
 $("#dockbtn").onclick=run(async()=>{if(!S.master){const l=freeWins();if(l.length)await pick(l[0],l)}await act("dock")});
 $("#speedup").onchange=run(e=>act("fullspeed",{on:e.target.checked}));
 document.querySelectorAll("#mode button").forEach(b=>b.onclick=run(()=>act("opts",{mode:b.dataset.m})));
+$("#behind").onchange=run(e=>act("opts",{behind:e.target.checked}));
 $("#awake").onchange=run(e=>act("opts",{awake:e.target.checked}));
 $("#kbd").onchange=run(e=>act("opts",{keyboard:e.target.checked}));
 ["top","right"].forEach(k=>$("#"+k+"-in").onchange=run(e=>act("opts",{[k]:e.target.value})));

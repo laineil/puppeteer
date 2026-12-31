@@ -86,6 +86,10 @@ class FakeBackend:
                          for v in self.wins]
         return True
 
+    def send_back(self, win, idle=False):
+        with self.lock:
+            self.wins.sort(key=lambda w: w.id == win.id)
+
     def screen_area(self):
         return 0, 38, 1920, 962
 

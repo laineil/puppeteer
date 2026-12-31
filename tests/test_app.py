@@ -169,9 +169,11 @@ def cocoa(monkeypatch):
     """Just enough of macOS to run the window code."""
     log, kit, found, web, helper = [], types.ModuleType("AppKit"), types.ModuleType("Foundation"), types.ModuleType("WebKit"), types.ModuleType("AppHelper")
     rect = types.SimpleNamespace(size=types.SimpleNamespace(width=1240, height=840), origin=types.SimpleNamespace(x=0, y=0))
-    app_ = Any("app", log, currentEvent=lambda: None)
+    app_ = Any("app", log, currentEvent=lambda: None, isActive=lambda: False)
     box = Any("box", log, bounds=lambda: rect)
-    win = Any("win", log, contentView=lambda: box, isMiniaturized=lambda: True, delegate=lambda: "delegate")
+    win = Any("win", log, contentView=lambda: box, isMiniaturized=lambda: True, isVisible=lambda: True, delegate=lambda: "delegate")
+    kit.NSWorkspace = types.SimpleNamespace(sharedWorkspace=lambda: types.SimpleNamespace(notificationCenter=lambda: Any("center", log)))
+    kit.NSWorkspaceDidActivateApplicationNotification, kit.NSWorkspaceApplicationKey = "switched", "app"
     for n in ("NSMenu", "NSMenuItem", "NSAppearance", "NSColor", "NSPasteboard"):
         setattr(kit, n, Any(n, log))
     kit.NSApplication = types.SimpleNamespace(sharedApplication=lambda: app_)
@@ -295,6 +297,11 @@ def test_menu_items_say_what_they_will_do(mac, cocoa):
     mac.e.add_group()
     assert d.validateMenuItem_(follow) and not d.validateMenuItem_(leave)     # the new group is empty, and the names say which one it is
     assert (follow.title, leave.title) == ("The rest follow group 2", "Unfollow all in group 2")
+    marks, behind = [], entry("behind")
+    behind.setState_ = marks.append
+    assert d.validateMenuItem_(behind)
+    mac.e.set_opts({"behind": True})
+    assert d.validateMenuItem_(behind) and marks == [0, 1]
 
 
 def test_a_shortcut_that_works_everywhere_is_not_done_twice(mac, cocoa):
@@ -452,6 +459,34 @@ def test_side_by_side_moves_the_panel_window(mac):
     sx, sy, sw, sh = mac.e.b.screen_area()
     assert wins[900].x + wins[900].w == sx + sw and wins[900].h == sh and wins[900].own
     assert max(wins[101].x + wins[101].w, wins[102].x + wins[102].w) <= wins[900].x
+
+
+def test_the_panel_goes_behind_again_when_the_person_returns_to_the_windows(mac, cocoa, monkeypatch):
+    app.serve(mac.e, "http://x/")
+    d, b = cocoa.did("setDelegate_")[0][0], mac.e.b
+    assert cocoa.did("addObserver_selector_name_object_") == [(d, "switched:", "switched", None)]
+    b.panel_at(0, 38, 800, 700)
+    monkeypatch.setattr(b, "send_back", lambda w, idle=False: window.back(idle))
+
+    def switch(pid):
+        cocoa.log.clear()
+        d.switched_(types.SimpleNamespace(userInfo=lambda: {"app": types.SimpleNamespace(processIdentifier=lambda: pid)}))
+        time.sleep(.15)
+        return len(cocoa.did("orderBack_"))
+    game = next(w.pid for w in b.wins if w.id == 101)
+    assert switch(game) == 0                                                 # not side by side yet
+    mac.e.set_opts({"behind": True})
+    assert switch(game) == 0
+    mac.e.dock()
+    assert cocoa.did("orderBack_") == [(None,)]
+    assert switch(game) == 1 and switch(4242) == 0 and switch(os.getpid()) == 0      # another app leaves the panel alone
+    cocoa.app.isActive = lambda: True                                        # called up again in the meantime
+    assert switch(game) == 0
+    cocoa.app.isActive, cocoa.win.isVisible = (lambda: False), (lambda: False)
+    assert switch(game) == 0                                                 # closed by the person, so it stays closed
+    cocoa.win.isVisible = lambda: True
+    mac.e.set_opts({"behind": False})
+    assert switch(game) == 0
 
 
 def test_moving_counts_from_the_top_left(mac, cocoa):

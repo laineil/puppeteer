@@ -538,7 +538,15 @@
  "ui.help_on": "Help: {name}",
  "ui.h_unfollow": "No window in this group follows any more. Its main window and the other groups stay as they are.\nSyncing stops when no group is left to sync.",
  "ui.h_follow": "Every other window of the app shown at the top follows the main window.\nTo let only some of them follow, click their cards.\nWith several groups, only windows without a group are added. The other groups stay as they are.",
- "ui.h_dock": "Puts the app windows on the left and this panel on the right, so nothing is covered. With several groups, only the one you are looking at is arranged.\nIf the screen is too small, the windows shrink to fit.\nSome apps cannot get that small. Then all windows keep the same size and overlap a little, with the main window fully visible.",
+ "ui.h_dock": "Puts the app windows on the left and this panel on the right, so nothing is covered. With several groups, only the one you are looking at is arranged.\nIf the screen is too small, the windows shrink to fit. If they get too small, turn on “Puppeteer behind”.\nSome apps cannot get that small. Then all windows keep the same size and overlap a little, with the main window fully visible.",
+ "ui.over_hint": "The app windows fill the screen, with Puppeteer behind them",
+ "ui.behind": "Puppeteer behind",
+ "ui.h_behind": "With this on, Side by side gives the app windows the whole screen and puts Puppeteer behind them, so every window is larger.\nTo use Puppeteer, click its Dock icon or press ⌘ Tab. Click an app window, and Puppeteer goes behind again.\n⌃⌥S starts and stops syncing in every app, so you do not need to bring Puppeteer up for that.",
+ "log.docked_over": {
+  "one": "Placed {n} window at {w}×{h}, with Puppeteer behind it",
+  "other": "Placed {n} windows side by side at {w}×{h}, with Puppeteer behind them"
+ },
+ "log.docked_over_tight": "Placed {n} windows side by side, with Puppeteer behind them. The app cannot get any smaller, so all of them are {w}×{h} and overlap a little",
  "ui.h_delay": "The time this tool takes from your click until the other windows get it.\nIf the number is small but the picture is slow, the app itself is loading or waiting for the network.",
  "ui.h_target": "The script runs in every window you tick.\nDifferent windows can run different scripts at the same time.",
  "ui.h_repeat": "Set number: stops after that many runs.\nSet time: when the time is up, finishes the current run and stops.\nEndless: goes on until you click Stop.",
@@ -614,7 +622,7 @@
   "one": "{n} window did not follow. Resize it by hand to match: {list}",
   "other": "{n} windows did not follow. Resize them by hand to match: {list}"
  },
- "log.docked_tight": "Placed {n} windows side by side. The app cannot get any smaller, so all of them are {w}×{h} and overlap a little",
+ "log.docked_tight": "Placed {n} windows side by side. The app cannot get any smaller, so all of them are {w}×{h} and overlap a little. “Puppeteer behind” gives them more room",
  "log.placed_tight": "Tiled {n} windows. The app cannot get any smaller, so all of them are {w}×{h} and overlap a little",
  "log.placed": {
   "one": "Tiled {n} window at {w}×{h}",

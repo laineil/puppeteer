@@ -59,8 +59,9 @@ class Engine:
         self._at = self._group_n = 1
         self.sync = False
         self.opts = {"mode": "background", "recipe": RECIPES[0], "keyboard": False,
-                     "top": 28, "right": 0, "tested": False, "steps": False, "awake": False, "lang": "", "fast": [],
+                     "top": 28, "right": 0, "tested": False, "steps": False, "awake": False, "behind": False, "lang": "", "fast": [],
                      "theme": THEMES[0], "font": FONTS[0], "scale": SCALES[1]}
+        self.behind = False                             # side by side was done with the panel behind the app windows
         self.sched: Optional[Scheduler] = None
         self._system_lang = store.lang = system_language()
         self._opts_path = os.path.join(store.folder, "settings.json")
@@ -593,6 +594,9 @@ class Engine:
                 self.opts["tested"] = bool(new["tested"])
             if "steps" in new:                           # whether the script page shows every step
                 self.opts["steps"] = bool(new["steps"])
+            if "behind" in new:                          # takes effect the next time the windows go side by side
+                self.opts["behind"] = bool(new["behind"])
+                self.behind = self.behind and self.opts["behind"]
             if "awake" in new:
                 self.opts["awake"] = bool(new["awake"])
                 if self.sched:
@@ -1030,7 +1034,9 @@ class Engine:
                 for v in order:
                     self.b.place(real[v.id], *goal[v.id], w, h)
             heard = [v for v in real.values() if moved(v.id)] or list(real.values())  # one that never reacts must not decide the size
-            wide, tall = max(v.w for v in heard), max(v.h for v in heard)
+            # Too big for one of them: all take what that one needs. Otherwise all take what the smallest can fill
+            fit = max if any(v.w > w + self.CLOSE or v.h > h + self.CLOSE for v in heard) else min
+            wide, tall = fit(v.w for v in heard), fit(v.h for v in heard)
             if near(wide, w) and near(tall, h) or turn == 2:
                 break
             w, h = int(round(wide)), int(round(tall))
@@ -1124,22 +1130,16 @@ class Engine:
             raise ValueError(T("err.pick_windows"))
         if any(w.away for w in games):
             raise ValueError(T("err.away_place"))
+        self.behind = False
+        if self.opts["behind"]:
+            return self._dock_over(games)
         names = {c["ui.title"] for c in CATALOG.values()}
         panel = next((w for w in wins if w.own), None) or next(
             (w for w in wins if w.id not in ids and any(n in w.title for n in names)), None)
         if panel is None:
             raise ValueError(T("err.no_panel"))
         sx, sy, sw, sh = self.b.screen_area()
-        base = games[0]
-
-        def plan(room: float):
-            """Pick the number per row that keeps the windows largest within the given width."""
-            best = (0.0, 1)
-            for c in range(1, len(games) + 1):
-                rows = -(-len(games) // c)
-                best = max(best, (min(room / c / base.w, sh / rows / base.h, 1.0), -c))
-            return best[0], -best[1]
-
+        base, plan = games[0], lambda room: self._largest(games, room, sh)
         k, cols = plan(sw - self.PANEL_MIN)
         width = min(max(sw - int(base.w * k) * cols, self.PANEL_MIN), self.PANEL_MAX)
         if not self.b.place(panel, sx + sw - width, sy, width, sh):
@@ -1158,6 +1158,45 @@ class Engine:
             self.b.place(real, sx + sw - self.PANEL_LEAST, sy, self.PANEL_LEAST, sh)
             w, h, tight, off = self._line_up(games, (sx, sy, sw - self.PANEL_LEAST, sh), w, h, cols)
         self._tell_placed(off, T("log.docked_tight" if tight else "log.docked", n=len(games), w=w, h=h))
+
+    @staticmethod
+    def _largest(games: List[Win], room: float, high: float, most: float = 1.0):
+        """Pick the number per row that keeps the windows largest within this space. Returns (scale, number per row)."""
+        base, best = games[0], (0.0, 1)
+        for c in range(1, len(games) + 1):
+            rows = -(-len(games) // c)
+            best = max(best, (min(room / c / base.w, high / rows / base.h, most), -c))
+        return best[0], -best[1]
+
+    def _dock_over(self, games: List[Win]) -> None:
+        """The app windows get the whole screen, also when they were made small before, and the panel waits behind them."""
+        sx, sy, sw, sh = area = self.b.screen_area()
+        k, cols = self._largest(games, sw, sh, float("inf"))
+        w, h, rows, asked = int(games[0].w * k), int(games[0].h * k), -(-len(games) // cols), None
+        for _ in range(3):
+            w, h, tight, off = self._line_up(games, area, w, h, cols)
+            less = min(sw / cols / w, sh / rows / h)
+            if not tight or less < 0.9 or asked == (w, h):
+                break
+            asked = w, h                                # an app that keeps its own proportions may end up a little too big
+            w, h = int(w * less), int(h * less)
+        self.behind = True
+        self._panel_back()
+        try:
+            self.b.focus(self.win(games[0].id))         # the first click then goes to the main window
+        except Blocked:
+            pass
+        self._tell_placed(off, T("log.docked_over_tight" if tight else "log.docked_over", n=len(games), w=w, h=h))
+
+    def _panel_back(self, idle: bool = False) -> None:
+        own = next((w for w in self.windows() if w.own), None)
+        if own is not None:                             # a browser is covered anyway once the app windows came forward
+            self.b.send_back(own, idle)
+
+    def step_back(self, pid: int) -> None:
+        """The person switched to another app. If its windows are the ones side by side, the panel goes behind them again."""
+        if self.behind and pid in {w.pid for w in self.windows() if w.id in self._grouped()}:
+            self._panel_back(idle=True)
 
     def full_speed(self, on: Optional[bool] = None) -> Optional[bool]:
         """Keep the chosen app at full speed when covered. The panel asks often, so the answer is cached."""

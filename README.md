@@ -107,7 +107,7 @@ In Settings you can choose:
 
 1. Open the app windows you want to control. For BlueStacks Air, use its multi-instance manager.
 2. On the Sync page, choose the app at the top right, click **Make main** on one window and **Follow** on the others, or just click **All follow**. **Unfollow all** clears them again and keeps the main window.
-3. Click **Side by side** to put the app windows on the left and the panel on the right, so nothing overlaps.
+3. Click **Side by side** to put the app windows on the left and the panel on the right, so nothing overlaps. On a small screen, turn on **Puppeteer behind** first. The app windows then get the whole screen and the panel waits behind them.
 4. In Settings, click **Auto test**, then click a button in the picture that opens a new screen, such as a menu.
 
 The tool tries three background methods and one foreground method in turn. It stops as soon as the screen reacts, picks that method and remembers it. Every result is written to the Log.
@@ -261,6 +261,7 @@ Choose a language in Settings. To add one, copy `puppeteer/locales/en.json`, nam
 **Windows slow down when covered.** macOS can slow down apps you cannot see. There are two ways around it:
 
 1. **Side by side:** every window stays visible, so nothing is slowed down. If the screen is too small, the windows shrink to fit. Some apps cannot get that small. Then all windows keep the same size and overlap a little, with the main window fully visible.
+   - **Puppeteer behind**, the switch next to it, leaves the whole screen to the app windows, so they are larger. Click the Dock icon or press Command + Tab to use Puppeteer. When you click an app window, it goes behind again.
 2. **Keep full speed when covered**, in Settings: turns off macOS power saving for that app. Quit and reopen the app for it to take effect. It uses a little more power, and unticking it restores the default.
 
 **The app does not open.** Look at the end of `~/Library/Logs/Puppeteer.log` for the reason.

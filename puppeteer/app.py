@@ -41,7 +41,7 @@ PAGES = {"guide": (HUB + "blob/master/README.md", HUB + "blob/master/README.zh-T
 NAMES = {"follow": ("ui.all_follow", "ui.group_rest"), "unfollow": ("ui.no_follow", "ui.group_leave"),
          "todock": ("ui.to_dock", "ui.group_to_dock"), "fromdock": ("ui.from_dock", "ui.group_from_dock")}
 HOTKEYS = ("sync", "rec", "stop")
-WHERE = {"update": "update", "sync": "sync", "follow": "sync", "unfollow": "sync", "dock": "sync", "todock": "sync", "fromdock": "sync", "alldock": "sync",
+WHERE = {"update": "update", "sync": "sync", "follow": "sync", "unfollow": "sync", "dock": "sync", "behind": "sync", "todock": "sync", "fromdock": "sync", "alldock": "sync",
          "rec": "rec", "restart": "settings", "uninstall": "settings"}
 
 
@@ -236,7 +236,15 @@ def serve(engine, url: str, show: bool = True) -> None:
             elif does == "alldock":
                 item.setTitle_(T("ui.all_to_dock" if engine.any_open() else "ui.all_from_dock").to(lang))
                 return len(engine.groups) > 1
+            elif does == "behind":
+                item.setState_(int(engine.opts["behind"]))      # a check mark
             return True
+
+        def switched_(self, note):
+            """Another app came to the front."""
+            pid = note.userInfo()[AppKit.NSWorkspaceApplicationKey].processIdentifier()
+            if engine.behind and pid != os.getpid():
+                threading.Thread(target=engine.step_back, args=(pid,), daemon=True).start()
 
         def webViewWebContentProcessDidTerminate_(self, web):
             window.reload()                             # macOS ended the part that draws the page; draw it again
@@ -252,6 +260,8 @@ def serve(engine, url: str, show: bool = True) -> None:
     ns.setActivationPolicy_(AppKit.NSApplicationActivationPolicyRegular)
     delegate = PuppeteerDelegate.alloc().init()
     ns.setDelegate_(delegate)
+    AppKit.NSWorkspace.sharedWorkspace().notificationCenter().addObserver_selector_name_object_(
+        delegate, "switched:", AppKit.NSWorkspaceDidActivateApplicationNotification, None)
     try:
         window.create(url, T("app.name").to(engine.lang), delegate)
     except Exception:                                   # rather the browser than no panel at all
